@@ -33,7 +33,14 @@ export async function seedDemoData(
 
   // Platform-wide accounts are optional and can have their own, longer password.
   const seedAdmins = config.DEMO_SEED_ADMINS ?? true;
-  const adminPassword = config.DEMO_ADMIN_PASSWORD ?? config.DEMO_SEED_PASSWORD;
+  // Outside automated tests an admin account never gets the shared password: it needs its own.
+  const adminPassword =
+    config.DEMO_ADMIN_PASSWORD ??
+    (config.NODE_ENV === "test" ? config.DEMO_SEED_PASSWORD : undefined);
+  if (seedAdmins && !adminPassword)
+    throw new Error(
+      "Seeding the demo super admins requires DEMO_ADMIN_PASSWORD (min 16 characters)",
+    );
   const accounts = DEMO_ACCOUNTS.filter(
     (account) => seedAdmins || !account.memberships.some((m) => m.role === "super_admin"),
   );
@@ -64,7 +71,7 @@ export async function seedDemoData(
             locale: account.locale,
             passwordHash: await hashPassword(
               account.memberships.some((m) => m.role === "super_admin")
-                ? adminPassword
+                ? (adminPassword as string) // present: checked above whenever admins are seeded
                 : config.DEMO_SEED_PASSWORD,
             ),
           })

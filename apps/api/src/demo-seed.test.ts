@@ -80,28 +80,118 @@ describe("demo super-admin accounts", () => {
   });
 });
 
-describe("demo admin configuration", () => {
-  it("rejects an admin password that is short or the same as the shared one", () => {
-    expect(() => loadConfig({ ...BASE_ENV, DEMO_ADMIN_PASSWORD: "too-short" })).toThrow();
-    expect(() =>
-      loadConfig({ ...BASE_ENV, DEMO_ADMIN_PASSWORD: TEST_PASSWORD + "-and-more" }),
-    ).not.toThrow();
-    expect(() =>
-      loadConfig({
-        ...BASE_ENV,
-        DEMO_SEED_PASSWORD: "the-same-password-16",
-        DEMO_ADMIN_PASSWORD: "the-same-password-16",
-      }),
-    ).toThrow(/must differ/);
+describe("DEMO_ADMIN_PASSWORD configuration", () => {
+  const SHARED_16 = "shared-password-16"; // 18 characters
+  const START_UP = { ...BASE_ENV, AUTO_SEED_DEMO: "true" }; // what the API does on boot (Render, local dev)
+
+  describe("when DEMO_SEED_ADMINS=false it is never required or checked", () => {
+    const admins = { ...START_UP, DEMO_SEED_ADMINS: "false" };
+    it.each([
+      ["missing", {}],
+      ["empty", { DEMO_ADMIN_PASSWORD: "" }],
+      ["short", { DEMO_ADMIN_PASSWORD: "short" }],
+      ["valid", { DEMO_ADMIN_PASSWORD: ADMIN_PASSWORD }],
+      [
+        "identical to the shared password",
+        { DEMO_SEED_PASSWORD: SHARED_16, DEMO_ADMIN_PASSWORD: SHARED_16 },
+      ],
+    ])("accepts a %s admin password", (_label, extra) => {
+      const config = loadConfig({ ...admins, ...extra });
+      expect(config.DEMO_SEED_ADMINS).toBe(false);
+    });
   });
-  it("still refuses demo seeding in production", () => {
-    expect(() =>
-      loadConfig({
-        ...BASE_ENV,
-        NODE_ENV: "production",
-        AUTO_SEED_DEMO: "true",
-        DEMO_SEED_ADMINS: "false",
-      }),
-    ).toThrow();
+
+  describe("when DEMO_SEED_ADMINS=true and the demo seed runs at start-up", () => {
+    const admins = { ...START_UP, DEMO_SEED_ADMINS: "true" };
+    it.each([
+      ["missing", {}, /requires DEMO_ADMIN_PASSWORD/],
+      ["empty", { DEMO_ADMIN_PASSWORD: "" }, /requires DEMO_ADMIN_PASSWORD/],
+      ["short (15 characters)", { DEMO_ADMIN_PASSWORD: "x".repeat(15) }, /at least 16/],
+      [
+        "placeholder copied from .env.example",
+        { DEMO_ADMIN_PASSWORD: "replace-with-a-16-plus-character-admin-password" },
+        /placeholder/,
+      ],
+      [
+        "identical to the shared password",
+        { DEMO_SEED_PASSWORD: SHARED_16, DEMO_ADMIN_PASSWORD: SHARED_16 },
+        /must differ/,
+      ],
+    ])("rejects a %s admin password", (_label, extra, message) => {
+      expect(() => loadConfig({ ...admins, ...extra })).toThrow(message);
+    });
+    it("accepts a valid one (exactly 16 characters, different from the shared password)", () => {
+      const config = loadConfig({ ...admins, DEMO_ADMIN_PASSWORD: "x".repeat(16) });
+      expect(config.DEMO_ADMIN_PASSWORD).toHaveLength(16);
+    });
+  });
+
+  describe("when DEMO_SEED_ADMINS=true but nothing seeds at start-up (the default in tests)", () => {
+    it("does not require one, yet still rejects a short or identical one if given", () => {
+      expect(() => loadConfig({ ...BASE_ENV })).not.toThrow();
+      expect(() => loadConfig({ ...BASE_ENV, DEMO_ADMIN_PASSWORD: "too-short" })).toThrow(
+        /at least 16/,
+      );
+      expect(() =>
+        loadConfig({
+          ...BASE_ENV,
+          DEMO_SEED_PASSWORD: SHARED_16,
+          DEMO_ADMIN_PASSWORD: SHARED_16,
+        }),
+      ).toThrow(/must differ/);
+    });
+  });
+
+  it("still refuses demo seeding in production, whatever the admin settings are", () => {
+    for (const extra of [
+      { DEMO_SEED_ADMINS: "false" },
+      { DEMO_SEED_ADMINS: "true", DEMO_ADMIN_PASSWORD: ADMIN_PASSWORD },
+    ]) {
+      expect(() =>
+        loadConfig({ ...BASE_ENV, NODE_ENV: "production", AUTO_SEED_DEMO: "true", ...extra }),
+      ).toThrow();
+    }
+  });
+});
+
+describe("seedDemoData outside tests", () => {
+  const open = async () => {
+    const { createDatabase } = await import("./db/client");
+    const database = await createDatabase("pglite://memory");
+    await database.migrate();
+    return database;
+  };
+
+  it("refuses to create super admins that would share the demo password", async () => {
+    const database = await open();
+    try {
+      await expect(
+        seedDemoData(database.db, {
+          NODE_ENV: "development",
+          DEMO_SEED_PASSWORD: TEST_PASSWORD,
+          DEMO_SEED_ADMINS: true,
+        }),
+      ).rejects.toThrow(/DEMO_ADMIN_PASSWORD/);
+    } finally {
+      await database.close();
+    }
+  });
+
+  it("seeds everything except the super admins when they are switched off", async () => {
+    const database = await open();
+    try {
+      const result = await seedDemoData(database.db, {
+        NODE_ENV: "development",
+        DEMO_SEED_PASSWORD: TEST_PASSWORD,
+        DEMO_SEED_ADMINS: false,
+      });
+      expect(result.users).toBeGreaterThan(0);
+      const rows = (await database.db.execute(
+        sql`select count(*)::int as count from memberships where role = 'super_admin'`,
+      )) as unknown as { rows: { count: number }[] };
+      expect(rows.rows[0]?.count).toBe(0);
+    } finally {
+      await database.close();
+    }
   });
 });

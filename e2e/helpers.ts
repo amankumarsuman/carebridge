@@ -51,11 +51,17 @@ export function demoPassword(): string {
   return password;
 }
 
+/** The demo super admins have their own password, separate from the shared demo one. */
+export function adminPassword(): string {
+  const password = process.env["DEMO_ADMIN_PASSWORD"];
+  if (!password) throw new Error("DEMO_ADMIN_PASSWORD is not set. Run `npm run setup` first.");
+  return password;
+}
 export async function signIn(
   page: Page,
   portal: PortalFixture,
   email = portal.email,
-  password = demoPassword(),
+  password = portal.key === "super_admin" ? adminPassword() : demoPassword(),
 ) {
   await page.goto(`${portal.url}/login`);
   await page.getByLabel("Email address").fill(email);

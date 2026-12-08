@@ -21,6 +21,7 @@ const pgPassword = secret();
 const replacements = {
   JWT_ACCESS_SECRET: randomBytes(48).toString("base64url"),
   DEMO_SEED_PASSWORD: `Demo-${secret()}`,
+  DEMO_ADMIN_PASSWORD: `Admin-${secret()}`,
   POSTGRES_PASSWORD: pgPassword,
   DATABASE_URL: pglite
     ? "pglite://.data/pglite"
@@ -41,3 +42,6 @@ writeFileSync(target, output, { mode: 0o600 });
 const demoPassword = replacements.DEMO_SEED_PASSWORD;
 console.log(`Created .env (${pglite ? "pglite" : "postgres"} database).`);
 console.log(`Demo accounts share this password: ${demoPassword}`);
+console.log(
+  `The two demo super admins use their own password: ${replacements.DEMO_ADMIN_PASSWORD}`,
+);

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 
 const boolean = z.enum(["true", "false"]).transform((value) => value === "true");
+export const MIN_DEMO_ADMIN_PASSWORD = 16;
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -41,8 +42,12 @@ const EnvSchema = z.object({
    * Set false on any publicly reachable test site so that no platform-wide account exists unless you create one.
    */
   DEMO_SEED_ADMINS: boolean.default(true),
-  /** A separate, longer password for the demo super admins. Must differ from DEMO_SEED_PASSWORD. */
-  DEMO_ADMIN_PASSWORD: z.string().min(16).optional(),
+  /**
+   * A separate, longer password for the demo super admins. Only used, and only checked, when DEMO_SEED_ADMINS=true:
+   * then it must be at least 16 characters, differ from DEMO_SEED_PASSWORD, and (when the demo seed runs at start-up)
+   * it is required. When DEMO_SEED_ADMINS=false it is ignored, whatever it contains.
+   */
+  DEMO_ADMIN_PASSWORD: z.string().optional(),
   /** `console` prints one-time codes to the API log (development only). `none` disables SMS until a real gateway is added. */
   SMS_PROVIDER: z.enum(["console", "none", "webhook"]).default("console"),
   /** `webhook` posts `{ to, message }` as JSON to this URL (a generic provider adapter, not yet verified against a real provider). */
@@ -95,8 +100,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (config.SMS_PROVIDER === "webhook" && (!config.SMS_WEBHOOK_URL || !config.SMS_WEBHOOK_TOKEN)) {
     throw new Error("SMS_PROVIDER=webhook requires SMS_WEBHOOK_URL and SMS_WEBHOOK_TOKEN");
   }
-  if (config.DEMO_ADMIN_PASSWORD && config.DEMO_ADMIN_PASSWORD === config.DEMO_SEED_PASSWORD) {
-    throw new Error("DEMO_ADMIN_PASSWORD must differ from DEMO_SEED_PASSWORD");
+  if (config.DEMO_SEED_ADMINS) {
+    const adminPassword = config.DEMO_ADMIN_PASSWORD;
+    if (config.AUTO_SEED_DEMO && !adminPassword) {
+      throw new Error(
+        "DEMO_SEED_ADMINS=true requires DEMO_ADMIN_PASSWORD (min 16 characters). Set DEMO_SEED_ADMINS=false to seed no super admins.",
+      );
+    }
+    if (adminPassword !== undefined && adminPassword.length < MIN_DEMO_ADMIN_PASSWORD) {
+      throw new Error(`DEMO_ADMIN_PASSWORD must be at least ${MIN_DEMO_ADMIN_PASSWORD} characters`);
+    }
+    if (adminPassword !== undefined && /replace-with/i.test(adminPassword)) {
+      throw new Error(
+        "DEMO_ADMIN_PASSWORD is still the placeholder from .env.example; run `npm run setup`",
+      );
+    }
+    if (adminPassword !== undefined && adminPassword === config.DEMO_SEED_PASSWORD) {
+      throw new Error("DEMO_ADMIN_PASSWORD must differ from DEMO_SEED_PASSWORD");
+    }
   }
   if (config.AUTO_SEED_DEMO && !config.DEMO_SEED_PASSWORD) {
     throw new Error("AUTO_SEED_DEMO=true requires DEMO_SEED_PASSWORD (min 12 characters)");

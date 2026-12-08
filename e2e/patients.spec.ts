@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   PORTALS,
+  adminPassword,
   demoPassword,
   domain,
   expectNoHorizontalScroll,
@@ -426,7 +427,7 @@ test.describe.serial("platform administration", () => {
   }) => {
     const maya = await findDemoPatient(request, "Maya Okafor", asReception);
     const login = await request.post(`http://localhost:4000/api/v1/auth/login`, {
-      data: { email: `admin@${domain}`, password: demoPassword(), portal: "super_admin" },
+      data: { email: `admin@${domain}`, password: adminPassword(), portal: "super_admin" },
     });
     const { accessToken } = (await login.json()) as { accessToken: string };
     for (const path of ["", "/clinical-profile", "/documents"]) {
