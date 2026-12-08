@@ -1,0 +1,57 @@
+{
+  "name": "carebridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CareBridge healthcare platform: five portals, one API, shared design system and contracts.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup-env.mjs",
+    "setup:pglite": "node scripts/setup-env.mjs --pglite",
+    "dev": "concurrently -k -n api,patient,physician,lab,pharmacy,admin -c gray,cyan,blue,magenta,green,yellow \"npm:dev:api\" \"npm:dev:patient\" \"npm:dev:physician\" \"npm:dev:laboratory\" \"npm:dev:pharmacy\" \"npm:dev:admin\"",
+    "dev:api": "npm run dev -w @carebridge/api",
+    "dev:patient": "npm run dev -w @carebridge/patient-portal",
+    "dev:physician": "npm run dev -w @carebridge/physician-portal",
+    "dev:laboratory": "npm run dev -w @carebridge/laboratory-portal",
+    "dev:pharmacy": "npm run dev -w @carebridge/pharmacy-portal",
+    "dev:admin": "npm run dev -w @carebridge/admin-portal",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "smoke": "node scripts/smoke-api.mjs",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "db:generate": "npm run db:generate -w @carebridge/api",
+    "db:migrate": "npm run db:migrate -w @carebridge/api",
+    "db:seed:demo": "npm run db:seed:demo -w @carebridge/api",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.36.0",
+    "@playwright/test": "^1.55.0",
+    "@testing-library/jest-dom": "^6.8.0",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.18.0",
+    "concurrently": "^9.2.1",
+    "eslint": "^9.36.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.4.0",
+    "jsdom": "^27.0.0",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.2",
+    "typescript-eslint": "^8.44.0",
+    "vitest": "^5.1.2"
+  }
+}
