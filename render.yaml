@@ -21,12 +21,10 @@ services:
         generateValue: true
       - key: DEMO_SEED_PASSWORD # 12+ characters; every non-admin demo account uses it
         sync: false
-      # No platform-wide (super admin) account exists on this public test site. To try the admin portal,
-      # set DEMO_SEED_ADMINS=true and give DEMO_ADMIN_PASSWORD (16+ characters, different from the one above).
+      # No platform-wide (super admin) account exists on this public test site. DEMO_ADMIN_PASSWORD is only
+      # read when DEMO_SEED_ADMINS=true, so it is deliberately not listed here (Render would prompt for it).
       - key: DEMO_SEED_ADMINS
         value: false
-      - key: DEMO_ADMIN_PASSWORD
-        sync: false
       - key: AUTO_MIGRATE
         value: true
       - key: AUTO_SEED_DEMO

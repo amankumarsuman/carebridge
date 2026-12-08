@@ -116,7 +116,7 @@ Details: [`docs/patient-management/`](docs/patient-management/) (SPEC, RBAC, API
 - Every portal build sets `VITE_ENV_LABEL=TEST`, which pins a red "TEST ENVIRONMENT" strip to the top of every page. The strip is rendered by one shared component, and any non-empty value shows it (a typo cannot hide it). A test checks that all five `vercel.json` files stay identical.
 - No super-admin account exists there by default (`DEMO_SEED_ADMINS=false`). To try the admin portal, set `DEMO_SEED_ADMINS=true` and a separate `DEMO_ADMIN_PASSWORD` of 16 or more characters.
 - Each portal sends a Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS and a restrictive Permissions-Policy.
-- Replace `REPLACE-WITH-YOUR-API-HOST` in each `vercel.json` with your API host before deploying.
+- Each `vercel.json` forwards `/api/*` to the test API at `https://carebridge-api-u00d.onrender.com`. If the Render service is recreated under another name, update all five files together (a test keeps them identical).
 
 ## Known limits
 

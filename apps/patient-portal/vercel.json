@@ -36,7 +36,7 @@
   ],
   "rewrites": [
     {
-      "destination": "https://REPLACE-WITH-YOUR-API-HOST.onrender.com/api/:path*",
+      "destination": "https://carebridge-api-u00d.onrender.com/api/:path*",
       "source": "/api/:path*"
     },
     {
