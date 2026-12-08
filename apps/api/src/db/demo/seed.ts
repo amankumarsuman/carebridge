@@ -1,5 +1,10 @@
 import { ROLE_ORGANIZATION_TYPE } from "@carebridge/contracts";
-import { DEMO_ACCOUNTS, DEMO_ORGANIZATIONS, DEMO_PATIENTS } from "@carebridge/demo-data/accounts";
+import {
+  DEMO_ACCOUNTS,
+  DEMO_EMAIL_DOMAIN,
+  DEMO_ORGANIZATIONS,
+  DEMO_PATIENTS,
+} from "@carebridge/demo-data/accounts";
 import { and, eq } from "drizzle-orm";
 import type { AppConfig } from "../../config";
 import { hashPassword } from "../../security/password";
@@ -19,12 +24,19 @@ import { memberships, organizations, patientFamilyMembers, patients, users } fro
  */
 export async function seedDemoData(
   db: AppDatabase,
-  config: Pick<AppConfig, "NODE_ENV" | "DEMO_SEED_PASSWORD">,
+  config: Pick<AppConfig, "NODE_ENV" | "DEMO_SEED_PASSWORD"> &
+    Partial<Pick<AppConfig, "DEMO_SEED_ADMINS" | "DEMO_ADMIN_PASSWORD">>,
 ): Promise<{ organizations: number; users: number; patients: number }> {
   if (config.NODE_ENV === "production") throw new Error("Refusing to seed demo data in production");
   if (!config.DEMO_SEED_PASSWORD)
     throw new Error("DEMO_SEED_PASSWORD is required to seed demo data");
 
+  // Platform-wide accounts are optional and can have their own, longer password.
+  const seedAdmins = config.DEMO_SEED_ADMINS ?? true;
+  const adminPassword = config.DEMO_ADMIN_PASSWORD ?? config.DEMO_SEED_PASSWORD;
+  const accounts = DEMO_ACCOUNTS.filter(
+    (account) => seedAdmins || !account.memberships.some((m) => m.role === "super_admin"),
+  );
   const orgIds = new Map<string, string>();
   for (const org of DEMO_ORGANIZATIONS) {
     await db.insert(organizations).values(org).onConflictDoNothing({ target: organizations.slug });
@@ -36,7 +48,7 @@ export async function seedDemoData(
     orgIds.set(org.slug, row.id);
   }
 
-  for (const account of DEMO_ACCOUNTS) {
+  for (const account of accounts) {
     const [existing] = await db
       .select({ id: users.id })
       .from(users)
@@ -50,7 +62,11 @@ export async function seedDemoData(
             email: account.email,
             fullName: account.fullName,
             locale: account.locale,
-            passwordHash: await hashPassword(config.DEMO_SEED_PASSWORD),
+            passwordHash: await hashPassword(
+              account.memberships.some((m) => m.role === "super_admin")
+                ? adminPassword
+                : config.DEMO_SEED_PASSWORD,
+            ),
           })
           .returning({ id: users.id })
       )[0]?.id;
@@ -73,8 +89,11 @@ export async function seedDemoData(
   const userIdByEmail = new Map(
     (await db.select({ id: users.id, email: users.email }).from(users)).map((u) => [u.email, u.id]),
   );
-  const actorId = userIdByEmail.get(DEMO_ACCOUNTS[0]?.email ?? "");
-  if (!actorId) throw new Error("Demo admin account missing");
+  // Records are created on behalf of the first administrator that exists (a clinic admin when no super admin was seeded).
+  const actorId =
+    userIdByEmail.get(`admin@${DEMO_EMAIL_DOMAIN}`) ??
+    userIdByEmail.get(`clinic.admin@${DEMO_EMAIL_DOMAIN}`);
+  if (!actorId) throw new Error("Demo administrator account missing");
 
   let patientCount = 0;
   for (const demo of DEMO_PATIENTS) {
@@ -148,7 +167,7 @@ export async function seedDemoData(
   }
   return {
     organizations: DEMO_ORGANIZATIONS.length,
-    users: DEMO_ACCOUNTS.length,
+    users: accounts.length,
     patients: patientCount,
   };
 }

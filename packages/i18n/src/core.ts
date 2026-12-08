@@ -2,6 +2,7 @@ import { DEFAULT_LOCALE, LOCALES, type Locale } from "@carebridge/contracts";
 import { ar } from "./locales/ar";
 import { en, type MessageKey, type Messages } from "./locales/en";
 import { es } from "./locales/es";
+import { as, bn, gu, hi, kn, mai, ml, mr, or, pa, ta, te, ur } from "./locales/indic";
 
 export type { MessageKey, Messages };
 export { LOCALES, DEFAULT_LOCALE };
@@ -10,13 +11,44 @@ export type { Locale };
 export type Direction = "ltr" | "rtl";
 export type TranslationParams = Record<string, string | number>;
 
-export const CATALOGS: Record<Locale, Messages> = { en, es, ar };
+/** en/es/ar are complete. The other locales cover core UI keys and fall back to English. */
+export const CATALOGS: Record<Locale, Partial<Messages>> = {
+  en,
+  es,
+  ar,
+  hi,
+  bn,
+  te,
+  mr,
+  ta,
+  gu,
+  kn,
+  ml,
+  pa,
+  or,
+  as,
+  ur,
+  mai,
+};
 
 /** `label` is shown in its own language so users can always find theirs. */
 export const LOCALE_META: Record<Locale, { label: string; dir: Direction; bcp47: string }> = {
   en: { label: "English", dir: "ltr", bcp47: "en-US" },
   es: { label: "Español", dir: "ltr", bcp47: "es-ES" },
   ar: { label: "العربية", dir: "rtl", bcp47: "ar" },
+  hi: { label: "हिन्दी", dir: "ltr", bcp47: "hi-IN" },
+  bn: { label: "বাংলা", dir: "ltr", bcp47: "bn-IN" },
+  te: { label: "తెలుగు", dir: "ltr", bcp47: "te-IN" },
+  mr: { label: "मराठी", dir: "ltr", bcp47: "mr-IN" },
+  ta: { label: "தமிழ்", dir: "ltr", bcp47: "ta-IN" },
+  gu: { label: "ગુજરાતી", dir: "ltr", bcp47: "gu-IN" },
+  kn: { label: "ಕನ್ನಡ", dir: "ltr", bcp47: "kn-IN" },
+  ml: { label: "മലയാളം", dir: "ltr", bcp47: "ml-IN" },
+  pa: { label: "ਪੰਜਾਬੀ", dir: "ltr", bcp47: "pa-IN" },
+  or: { label: "ଓଡ଼ିଆ", dir: "ltr", bcp47: "or-IN" },
+  as: { label: "অসমীয়া", dir: "ltr", bcp47: "as-IN" },
+  ur: { label: "اردو", dir: "rtl", bcp47: "ur-IN" },
+  mai: { label: "मैथिली", dir: "ltr", bcp47: "mai-IN" },
 };
 
 export function isLocale(value: unknown): value is Locale {

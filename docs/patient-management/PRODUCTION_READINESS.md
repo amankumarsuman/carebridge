@@ -1,0 +1,15 @@
+# Production readiness
+
+The implementation is **not** production-ready. Status of each required item:
+
+| Item                                           | State                                     | What exists                                                                                            | What is still needed                                                                                      |
+| ---------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Real SMS OTP provider                          | **Blocked**                               | `SmsGateway` interface, generic `webhook` adapter, OTP login behind a flag, production guards          | Choose a provider, configure sender ID / DLT templates, test delivery and failure handling                |
+| Malware scanning                               | **Built, unverified against real ClamAV** | clamd client, fail-closed in production, tests with a fake clamd, ClamAV container in the compose file | Run it against a real ClamAV container with the EICAR file; set up signature updates and alerting         |
+| Legal review of retention, deletion, residency | **Blocked**                               | `legal/DATA_GOVERNANCE.md` (questions and defaults)                                                    | Qualified legal sign-off, then engineering follow-ups                                                     |
+| Document lost-update protection                | **Done**                                  | `expectedUpdatedAt` on rename and removal, 409 on conflict, tested                                     | —                                                                                                         |
+| Responsive patient list at 1280 px             | **Done**                                  | Sticky Actions column, compact columns, verified by an automated layout test                           | —                                                                                                         |
+| Docker build and deployment verification       | **Blocked**                               | `Dockerfile.api`, `Dockerfile.web`, `docker-compose.prod.yml`, `Caddyfile`, first-admin command        | Build and run on a host with Docker; verify HTTPS, cookies across subdomains, backups and restore         |
+| Security testing                               | **Partly done**                           | Automated access matrix, isolation, consent, emergency, token and upload abuse tests                   | Independent penetration test and code review; dependency policy; rate-limit and logging review in staging |
+
+Also required before real use: professional review of every translation (especially consent), accessibility audit, load test, backup and restore drill, incident runbook, a named owner for break-glass alerts.

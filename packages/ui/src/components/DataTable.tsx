@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 export interface DataTableColumn<Row> {
   key: string;
   header: string;
+  /** "sticky-end" pins the column to the inline end while the table scrolls sideways. */
+  pin?: "end";
   render(row: Row): ReactNode;
 }
 
@@ -25,7 +27,11 @@ export function DataTable<Row>({
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} scope="col">
+              <th
+                key={column.key}
+                scope="col"
+                className={column.pin ? "cb-col--pin-end" : undefined}
+              >
                 {column.header}
               </th>
             ))}
@@ -35,7 +41,11 @@ export function DataTable<Row>({
           {rows.map((row) => (
             <tr key={rowKey(row)}>
               {columns.map((column) => (
-                <td key={column.key} data-label={column.header}>
+                <td
+                  key={column.key}
+                  data-label={column.header}
+                  className={column.pin ? "cb-col--pin-end" : undefined}
+                >
                   {column.render(row)}
                 </td>
               ))}

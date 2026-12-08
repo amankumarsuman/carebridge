@@ -29,7 +29,7 @@ export function setRefreshCookie(
 }
 
 export function registerAuthRoutes(app: FastifyInstance): void {
-  const { auth, config } = app.deps;
+  const { auth, config, otpLogin } = app.deps;
 
   publicRoute(
     app,
@@ -56,6 +56,30 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     reply.clearCookie(cookieName(body.portal), { path: `${API_PREFIX}/auth` });
     return { ok: true as const };
   });
+
+  publicRoute(app, apiRoutes.authMethods, () =>
+    Promise.resolve({ password: true as const, otp: otpLogin.enabled }),
+  );
+
+  publicRoute(
+    app,
+    apiRoutes.requestOtpLogin,
+    ({ request, body }) => otpLogin.request(body, meta(request)),
+    {
+      rateLimit: { max: config.OTP_RATE_LIMIT_MAX, timeWindow: "1 minute" },
+    },
+  );
+
+  publicRoute(
+    app,
+    apiRoutes.verifyOtpLogin,
+    async ({ request, reply, body }) => {
+      const { session, refreshToken } = await otpLogin.verify(body, meta(request));
+      setRefreshCookie(app, reply, body.portal, refreshToken);
+      return session;
+    },
+    { rateLimit: { max: config.OTP_RATE_LIMIT_MAX * 2, timeWindow: "1 minute" } },
+  );
 
   protectedRoute(app, apiRoutes.me, {}, ({ auth: context }) => auth.me(context));
 

@@ -27,6 +27,8 @@ export default defineConfig({
   },
   webServer: PORTALS.map((server) => ({
     command: server.command,
+    // The portals run with the TEST banner, as in the test deployment, so every layout check covers it.
+    env: { ...(process.env as Record<string, string>), VITE_ENV_LABEL: "TEST" },
     url: server.url,
     reuseExistingServer: true,
     timeout: 120_000,

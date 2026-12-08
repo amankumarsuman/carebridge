@@ -8,3 +8,4 @@ export {
   type PortalDashboardSource,
 } from "./dashboard/source";
 export type { NavItemConfig, PortalConfig, PortalRoute } from "./portal-config";
+export { EnvironmentBanner, resolveEnvironmentLabel } from "./layout/EnvironmentBanner";

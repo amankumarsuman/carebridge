@@ -23,6 +23,7 @@ import { useState } from "react";
 import { ACTION_LABELS } from "./actions";
 import { errorMessageKey } from "./errors";
 import { useDebounced, useLoad } from "./hooks";
+import { MergeRequestsCard } from "./MergeRequestsCard";
 
 /** Platform administration: minimal patient list, account status, controlled merge, emergency-access alerts. */
 export function AdminPatientsPage() {
@@ -39,6 +40,7 @@ export function AdminPatientsPage() {
   } | null>(null);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [mergeKey, setMergeKey] = useState(0);
   const search = useDebounced(q, 300);
 
   const list = useLoad(
@@ -223,6 +225,8 @@ export function AdminPatientsPage() {
         ) : null}
       </Card>
 
+      <MergeRequestsCard refreshKey={mergeKey} onChanged={list.reload} />
+
       <Card>
         <CardHeader>{t("admin.logs.title")}</CardHeader>
         <CardBody flush>
@@ -300,6 +304,7 @@ export function AdminPatientsPage() {
           setMergeOpen(false);
           setSelected([]);
           setNotice(t("admin.merge.done"));
+          setMergeKey((k) => k + 1);
           list.reload();
         }}
       />
@@ -401,8 +406,9 @@ function MergeDialog({
     setBusy(true);
     setError(null);
     try {
-      await api.call(apiRoutes.platformMergePatients, {
+      await api.call(apiRoutes.platformCreateMergeRequest, {
         body: {
+          kind: "merge",
           survivorPatientId: survivorId,
           duplicatePatientId: duplicate,
           reason: reason.trim(),

@@ -167,6 +167,7 @@ export const otpPurposeEnum = pgEnum("otp_purpose", [
   "self_registration",
   "staff_registration",
   "patient_link",
+  "login",
 ]);
 
 const actor = (name: string) => uuid(name).references(() => users.id);
@@ -431,6 +432,9 @@ export const patientFamilyMembers = pgTable(
     relationship: familyRelationshipEnum().notNull(),
     representation: representationEnum().notNull(),
     authorizationAttestedAt: timestamp({ withTimezone: true }),
+    /** When the adult accepted the invitation. Adult representatives have no access until this is set. */
+    authorizedByMemberAt: timestamp({ withTimezone: true }),
+    revokedBy: actor("revoked_by"),
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp({ withTimezone: true }),
     createdBy: actor("created_by"),
@@ -468,6 +472,13 @@ export const patientDocuments = pgTable(
     /** Soft removal: the stored file is kept for legal retention. */
     removedAt: timestamp({ withTimezone: true }),
     removedBy: actor("removed_by"),
+    /** Result of the malware scan at upload. unscanned only when no scanner is configured (development). */
+    scanStatus: text({ enum: ["clean", "unscanned"] })
+      .notNull()
+      .default("unscanned"),
+    /** Optimistic-concurrency token for rename and removal. */
+    updatedAt: updatedAt(),
+    updatedBy: actor("updated_by"),
   },
   (t) => [
     index("patient_documents_patient_idx").on(t.patientId),
@@ -555,6 +566,13 @@ export const patientMergeHistory = pgTable("patient_merge_history", {
   reason: text().notNull(),
   snapshot: jsonb().$type<Record<string, unknown>>().notNull(),
   moved: jsonb().$type<Record<string, number>>().notNull(),
+  /** The exact rows that moved, so a controlled reversal is possible. Null for merges made before reversal existed. */
+  manifest: jsonb().$type<Record<string, unknown>>(),
+  kind: text({ enum: ["merge", "unmerge"] })
+    .notNull()
+    .default("merge"),
+  /** For an unmerge: the merge it reverses. */
+  reversesId: uuid(),
   createdAt: createdAt(),
 });
 
@@ -574,4 +592,78 @@ export const otpChallenges = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("otp_challenges_mobile_idx").on(t.mobile, t.createdAt)],
+);
+
+/** Two-person control: one super admin requests, a different one approves. */
+export const patientMergeRequests = pgTable(
+  "patient_merge_requests",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    kind: text({ enum: ["merge", "unmerge"] }).notNull(),
+    status: text({ enum: ["pending", "approved", "rejected", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    survivorPatientId: uuid()
+      .notNull()
+      .references(() => patients.id),
+    duplicatePatientId: uuid()
+      .notNull()
+      .references(() => patients.id),
+    /** For an unmerge: the history row to reverse. */
+    historyId: uuid().references(() => patientMergeHistory.id),
+    reason: text().notNull(),
+    requestedBy: uuid()
+      .notNull()
+      .references(() => users.id),
+    requestedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    decidedBy: actor("decided_by"),
+    decidedAt: timestamp({ withTimezone: true }),
+    decisionNote: text(),
+    moved: jsonb().$type<Record<string, number>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // The database, not just the application, refuses self-approval.
+    check(
+      "patient_merge_requests_two_person",
+      sql`${t.decidedBy} is null or ${t.decidedBy} <> ${t.requestedBy}`,
+    ),
+    check(
+      "patient_merge_requests_distinct",
+      sql`${t.survivorPatientId} <> ${t.duplicatePatientId}`,
+    ),
+    uniqueIndex("patient_merge_requests_pending_idx")
+      .on(t.survivorPatientId, t.duplicatePatientId, t.kind)
+      .where(sql`${t.status} = 'pending'`),
+    index("patient_merge_requests_status_idx").on(t.status, t.requestedAt),
+  ],
+);
+
+/** An adult must accept before anyone can manage their record. */
+export const patientFamilyInvitations = pgTable(
+  "patient_family_invitations",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    ownerPatientId: uuid()
+      .notNull()
+      .references(() => patients.id),
+    /** Resolved when the entered Patient ID and date of birth match an adult account. Null otherwise (no oracle). */
+    inviteePatientId: uuid().references(() => patients.id),
+    inviteeCodeEntered: text().notNull(),
+    relationship: familyRelationshipEnum().notNull(),
+    status: text({ enum: ["pending", "accepted", "declined", "cancelled", "expired"] })
+      .notNull()
+      .default("pending"),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdBy: uuid()
+      .notNull()
+      .references(() => users.id),
+    respondedAt: timestamp({ withTimezone: true }),
+    respondedBy: actor("responded_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("patient_family_invitations_invitee_idx").on(t.inviteePatientId, t.status),
+    index("patient_family_invitations_owner_idx").on(t.ownerPatientId),
+  ],
 );

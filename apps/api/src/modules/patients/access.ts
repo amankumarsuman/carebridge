@@ -1,5 +1,6 @@
 import { can, type ConsentScope, type PatientAccess } from "@carebridge/contracts";
-import { and, arrayContains, eq, gt, isNull, ne, or } from "drizzle-orm";
+import { and, arrayContains, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { BREAK_GLASS_MINUTES } from "@carebridge/contracts";
 import type { AuthContext } from "../../context";
 import {
   patientCareRelationships,
@@ -138,7 +139,12 @@ export async function resolvePatientAccess(
       level: "break_glass",
       viaOrganizationId: orgId,
       canViewClinical: true,
-      expiresAt: grant.expiresAt?.toISOString() ?? null,
+      expiresAt: new Date(
+        Math.min(
+          grant.expiresAt?.getTime() ?? Infinity,
+          grant.grantedAt.getTime() + BREAK_GLASS_MINUTES * 60_000,
+        ),
+      ).toISOString(),
     };
   }
   return null;
@@ -158,7 +164,14 @@ async function isRepresentative(db: Db, userId: string, memberPatientId: string)
       and(
         eq(patientFamilyMembers.ownerPatientId, owner.id),
         eq(patientFamilyMembers.memberPatientId, memberPatientId),
-        ne(patientFamilyMembers.representation, "none"),
+        // Guardians of minors, or adults who accepted the invitation. Anything else grants nothing.
+        or(
+          eq(patientFamilyMembers.representation, "guardian"),
+          and(
+            eq(patientFamilyMembers.representation, "authorized_representative"),
+            isNotNull(patientFamilyMembers.authorizedByMemberAt),
+          ),
+        ),
         isNull(patientFamilyMembers.endedAt),
       ),
     )
@@ -194,7 +207,11 @@ export async function findActiveBreakGlass(
   now: Date = new Date(),
 ) {
   const [row] = await db
-    .select({ id: patientConsents.id, expiresAt: patientConsents.expiresAt })
+    .select({
+      id: patientConsents.id,
+      expiresAt: patientConsents.expiresAt,
+      grantedAt: patientConsents.grantedAt,
+    })
     .from(patientConsents)
     .where(
       and(
@@ -204,6 +221,8 @@ export async function findActiveBreakGlass(
         eq(patientConsents.granteeOrganizationId, organizationId),
         isNull(patientConsents.revokedAt),
         gt(patientConsents.expiresAt, now),
+        // Hard cap, applied at read time so even grants issued under an older, longer window end on time.
+        sql`(${patientConsents.grantedAt} + make_interval(mins => ${BREAK_GLASS_MINUTES})) > ${now}`,
       ),
     )
     .limit(1);

@@ -1,4 +1,10 @@
-import { rolesForPortal, type Membership, type Portal, type Session } from "@carebridge/contracts";
+import {
+  LocaleSchema,
+  rolesForPortal,
+  type Membership,
+  type Portal,
+  type Session,
+} from "@carebridge/contracts";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { AppConfig } from "../../config";
@@ -22,7 +28,7 @@ export interface RequestMeta {
   ip: string;
 }
 
-type UserRow = typeof users.$inferSelect;
+export type UserRow = typeof users.$inferSelect;
 
 export class AuthService {
   constructor(
@@ -46,18 +52,45 @@ export class AuthService {
       ? await verifyPassword(input.password, user.passwordHash)
       : await verifyAgainstDummy(input.password);
     if (!user || !passwordOk || user.status !== "active") {
-      await this.audit("auth.login", "failure", meta, { portal: input.portal }, user?.id);
+      await this.audit(
+        "auth.login",
+        "failure",
+        meta,
+        { portal: input.portal, method: "password" },
+        user?.id,
+      );
       throw new AppError("invalid_credentials", "The email or password is incorrect");
     }
+    return this.startSession(user, input.portal, meta, "password");
+  }
 
-    const available = await this.membershipsFor(user.id, input.portal);
+  /** Re-checks the signed-in person's password (used to reauthorize sensitive actions). */
+  async confirmPassword(userId: string, password: string): Promise<boolean> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!user || user.status !== "active") return false;
+    return verifyPassword(password, user.passwordHash);
+  }
+
+  /**
+   * The one place a session begins, whichever method proved the identity (password, mobile OTP, later SSO).
+   * Sessions, refresh rotation, revocation and audit are therefore identical for every method.
+   */
+  async startSession(
+    user: UserRow,
+    portal: Portal,
+    meta: RequestMeta,
+    method: "password" | "otp",
+  ): Promise<{ session: Session; refreshToken: string }> {
+    if (user.status !== "active")
+      throw new AppError("invalid_credentials", "The email or password is incorrect");
+    const available = await this.membershipsFor(user.id, portal);
     const active = available[0];
     if (!active) {
       await this.audit(
         "auth.login",
         "failure",
         meta,
-        { portal: input.portal, reason: "portal_access_denied" },
+        { portal, method, reason: "portal_access_denied" },
         user.id,
       );
       throw new AppError("portal_access_denied", "This account cannot access this portal");
@@ -68,29 +101,27 @@ export class AuthService {
     const refreshToken = await this.createRefreshToken(
       user.id,
       active.organizationId,
-      input.portal,
+      portal,
       familyId,
     );
     await this.audit(
       "auth.login",
       "success",
       meta,
-      { portal: input.portal },
+      { portal, method },
       user.id,
       active.organizationId,
     );
     return {
       refreshToken,
-      session: await this.buildSession(
-        user,
-        available,
-        active.organizationId,
-        familyId,
-        input.portal,
-      ),
+      session: await this.buildSession(user, available, active.organizationId, familyId, portal),
     };
   }
 
+  async findUser(userId: string): Promise<UserRow | undefined> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    return user;
+  }
   async refresh(
     input: { portal: Portal; refreshToken: string | undefined },
     meta: RequestMeta,
@@ -276,7 +307,7 @@ export class AuthService {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
-      locale: user.locale === "es" || user.locale === "ar" ? user.locale : "en",
+      locale: LocaleSchema.safeParse(user.locale).data ?? "en",
     };
   }
 

@@ -13,7 +13,6 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Checkbox,
   DataTable,
   Dialog,
   EmptyState,
@@ -28,6 +27,7 @@ import { errorMessageKey } from "../errors";
 import { todayIso } from "../form";
 import { useLoad } from "../hooks";
 import type { PatientTabProps } from "../PatientDetailPage";
+import { InvitationsSection, InviteAdultDialog, RepresentativesSection } from "./FamilyInvitations";
 
 export function FamilyTab({ patient, basePath }: PatientTabProps) {
   const { t } = useI18n();
@@ -41,6 +41,9 @@ export function FamilyTab({ patient, basePath }: PatientTabProps) {
     [api, patient.id, allowed],
   );
   const [addOpen, setAddOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [version, setVersion] = useState(0);
+  const isSelf = patient.access.level === "self";
   const [error, setError] = useState<string | null>(null);
 
   if (!allowed) {
@@ -71,6 +74,9 @@ export function FamilyTab({ patient, basePath }: PatientTabProps) {
           <p className="cb-muted" style={{ flex: 1 }}>
             {t("family.help")}
           </p>
+          <Button variant="secondary" onClick={() => setInviteOpen(true)}>
+            {t("family.invite")}
+          </Button>
           <Button onClick={() => setAddOpen(true)}>{t("family.add")}</Button>
         </div>
         {error ? (
@@ -137,6 +143,25 @@ export function FamilyTab({ patient, basePath }: PatientTabProps) {
           />
         ) : null}
       </CardBody>
+      {isSelf ? (
+        <>
+          <InvitationsSection
+            patientId={patient.id}
+            refreshKey={version}
+            onChanged={() => {
+              reload();
+              setVersion((v) => v + 1);
+            }}
+          />
+          <RepresentativesSection patientId={patient.id} refreshKey={version} />
+        </>
+      ) : null}
+      <InviteAdultDialog
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        patientId={patient.id}
+        onSent={() => setVersion((v) => v + 1)}
+      />
       <AddMemberDialog
         open={addOpen}
         onClose={() => setAddOpen(false)}
@@ -167,7 +192,6 @@ function AddMemberDialog({
     gender: "",
     relationship: "son",
     language: String(locale),
-    attested: false,
   };
   const [f, setF] = useState(blank);
   const [error, setError] = useState<string | null>(null);
@@ -181,8 +205,6 @@ function AddMemberDialog({
   const add = async () => {
     const body = {
       relationship: f.relationship,
-      representation: isAdult ? "authorized_representative" : "guardian",
-      ...(isAdult ? { authorizationAttested: f.attested } : {}),
       member: {
         firstName: f.firstName.trim(),
         lastName: f.lastName.trim(),
@@ -220,9 +242,7 @@ function AddMemberDialog({
           </Button>
           <Button
             loading={busy}
-            disabled={
-              !f.firstName || !f.lastName || !f.dateOfBirth || !f.gender || (isAdult && !f.attested)
-            }
+            disabled={!f.firstName || !f.lastName || !f.dateOfBirth || !f.gender || isAdult}
             onClick={() => void add()}
           >
             {t("common.save")}
@@ -292,14 +312,7 @@ function AddMemberDialog({
         </Select>
       </div>
       {f.dateOfBirth ? (
-        <p className="cb-muted">{isAdult ? t("family.adultNote") : t("family.minorNote")}</p>
-      ) : null}
-      {isAdult ? (
-        <Checkbox
-          label={t("family.attest")}
-          checked={f.attested}
-          onChange={(e) => set({ attested: e.target.checked })}
-        />
+        <p className="cb-muted">{isAdult ? t("family.adultMustInvite") : t("family.minorNote")}</p>
       ) : null}
     </Dialog>
   );

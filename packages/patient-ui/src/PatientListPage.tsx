@@ -175,6 +175,7 @@ export function PatientListPage({ basePath = "/patients" }: { basePath?: string 
     },
     {
       key: "actions",
+      pin: "end",
       header: t("list.col.actions"),
       render: (p) => (
         <span className="cb-inline">

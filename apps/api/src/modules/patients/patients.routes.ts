@@ -3,12 +3,12 @@ import type { FastifyInstance } from "fastify";
 import { protectedRoute, publicRoute } from "../../http/routes";
 import { meta, setRefreshCookie } from "../auth/auth.routes";
 
-const OTP_LIMIT = { max: 5, timeWindow: "1 minute" };
 const LOOKUP_LIMIT = { max: 30, timeWindow: "1 minute" };
 
 export function registerPatientRoutes(app: FastifyInstance): void {
   const { patients, consents, family, documents, platform } = app.deps.patientModule;
   const { config } = app.deps;
+  const OTP_LIMIT = { max: config.OTP_RATE_LIMIT_MAX, timeWindow: "1 minute" };
 
   // ---- registration ----
   publicRoute(
@@ -27,7 +27,7 @@ export function registerPatientRoutes(app: FastifyInstance): void {
       setRefreshCookie(app, reply, "patient", refreshToken);
       return session;
     },
-    { rateLimit: { max: Math.min(config.LOGIN_RATE_LIMIT_MAX, 10), timeWindow: "1 minute" } },
+    { rateLimit: { max: config.OTP_RATE_LIMIT_MAX * 2, timeWindow: "1 minute" } },
   );
   protectedRoute(app, apiRoutes.requestStaffOtp, { rateLimit: OTP_LIMIT }, ({ auth, body }) =>
     patients.requestStaffOtp(auth, body.mobile),
@@ -80,7 +80,7 @@ export function registerPatientRoutes(app: FastifyInstance): void {
     patients.removeIdentifier(auth, meta(request), params.patientId, params.identifierId),
   );
   protectedRoute(app, apiRoutes.breakGlass, {}, ({ auth, request, params, body }) =>
-    patients.breakGlass(auth, meta(request), params.patientId, body.justification),
+    patients.breakGlass(auth, meta(request), params.patientId, body),
   );
 
   // ---- care relationships, directories ----
@@ -121,6 +121,24 @@ export function registerPatientRoutes(app: FastifyInstance): void {
   protectedRoute(app, apiRoutes.endFamilyLink, {}, ({ auth, request, params }) =>
     family.end(auth, meta(request), params.patientId, params.linkId),
   );
+  protectedRoute(app, apiRoutes.createFamilyInvitation, {}, ({ auth, request, params, body }) =>
+    family.invite(auth, meta(request), params.patientId, body),
+  );
+  protectedRoute(app, apiRoutes.listFamilyInvitations, {}, ({ auth, request, params }) =>
+    family.listInvitations(auth, meta(request), params.patientId),
+  );
+  protectedRoute(app, apiRoutes.respondFamilyInvitation, {}, ({ auth, request, params, body }) =>
+    family.respond(auth, meta(request), params.patientId, params.invitationId, body.decision),
+  );
+  protectedRoute(app, apiRoutes.cancelFamilyInvitation, {}, ({ auth, request, params }) =>
+    family.cancelInvitation(auth, meta(request), params.patientId, params.invitationId),
+  );
+  protectedRoute(app, apiRoutes.listRepresentatives, {}, ({ auth, request, params }) =>
+    family.listRepresentatives(auth, meta(request), params.patientId),
+  );
+  protectedRoute(app, apiRoutes.revokeRepresentative, {}, ({ auth, request, params }) =>
+    family.revokeRepresentative(auth, meta(request), params.patientId, params.linkId),
+  );
 
   // ---- documents ----
   protectedRoute(app, apiRoutes.listDocuments, {}, ({ auth, request, params }) =>
@@ -149,8 +167,17 @@ export function registerPatientRoutes(app: FastifyInstance): void {
       .send(data);
     return reply;
   });
-  protectedRoute(app, apiRoutes.removeDocument, {}, ({ auth, request, params }) =>
-    documents.remove(auth, meta(request), params.patientId, params.documentId),
+  protectedRoute(app, apiRoutes.removeDocument, {}, ({ auth, request, params, query }) =>
+    documents.remove(
+      auth,
+      meta(request),
+      params.patientId,
+      params.documentId,
+      query.expectedUpdatedAt,
+    ),
+  );
+  protectedRoute(app, apiRoutes.updateDocument, {}, ({ auth, request, params, body }) =>
+    documents.update(auth, meta(request), params.patientId, params.documentId, body),
   );
 
   // ---- audit and platform administration ----
@@ -163,9 +190,22 @@ export function registerPatientRoutes(app: FastifyInstance): void {
   protectedRoute(app, apiRoutes.platformSetPatientStatus, {}, ({ auth, request, params, body }) =>
     platform.setStatus(auth, meta(request), params.patientId, body),
   );
-  protectedRoute(app, apiRoutes.platformMergePatients, {}, ({ auth, request, body }) =>
-    platform.merge(auth, meta(request), body),
+  protectedRoute(app, apiRoutes.platformMergeRequests, {}, ({ auth, query }) =>
+    platform.listRequests(auth, query),
   );
+  protectedRoute(app, apiRoutes.platformCreateMergeRequest, {}, ({ auth, request, body }) =>
+    platform.createRequest(auth, meta(request), body),
+  );
+  protectedRoute(app, apiRoutes.platformApproveMergeRequest, {}, ({ auth, request, params }) =>
+    platform.approve(auth, meta(request), params.requestId),
+  );
+  protectedRoute(app, apiRoutes.platformRejectMergeRequest, {}, ({ auth, request, params, body }) =>
+    platform.reject(auth, meta(request), params.requestId, body.note),
+  );
+  protectedRoute(app, apiRoutes.platformCancelMergeRequest, {}, ({ auth, request, params }) =>
+    platform.cancel(auth, meta(request), params.requestId),
+  );
+  protectedRoute(app, apiRoutes.platformMergeHistory, {}, ({ auth }) => platform.history(auth));
   protectedRoute(app, apiRoutes.platformPatientAccessLogs, {}, ({ auth, query }) =>
     platform.accessLogs(auth, query),
   );

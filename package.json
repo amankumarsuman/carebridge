@@ -34,6 +34,7 @@
     "db:generate": "npm run db:generate -w @carebridge/api",
     "db:migrate": "npm run db:migrate -w @carebridge/api",
     "db:seed:demo": "npm run db:seed:demo -w @carebridge/api",
+    "admin:create": "npm run admin:create -w @carebridge/api",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down"
   },

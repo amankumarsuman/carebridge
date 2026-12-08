@@ -6,6 +6,7 @@ import { loadConfig, type AppConfig } from "../config";
 import { createDatabase, type DatabaseHandle } from "../db/client";
 import { seedDemoData } from "../db/demo/seed";
 import type { SmsGateway } from "../infra/sms";
+import type { MalwareScanner } from "../infra/scanner";
 import { MemoryStorage } from "../infra/storage";
 
 export const TEST_PASSWORD = "Test-Only-Password-123";
@@ -37,6 +38,7 @@ export interface TestContext {
 
 export async function createTestContext(
   overrides: Record<string, string> = {},
+  extras: { scanner?: MalwareScanner } = {},
 ): Promise<TestContext> {
   const config = loadConfig({
     NODE_ENV: "test",
@@ -45,6 +47,7 @@ export async function createTestContext(
     DEMO_SEED_PASSWORD: TEST_PASSWORD,
     CORS_ORIGINS: "http://localhost:5173",
     LOGIN_RATE_LIMIT_MAX: "1000",
+    OTP_RATE_LIMIT_MAX: "1000",
     LOG_LEVEL: "silent",
     ...overrides,
   });
@@ -59,6 +62,7 @@ export async function createTestContext(
     logger: false,
     sms,
     storage: new MemoryStorage(),
+    ...(extras.scanner ? { scanner: extras.scanner } : {}),
   });
   await app.ready();
 

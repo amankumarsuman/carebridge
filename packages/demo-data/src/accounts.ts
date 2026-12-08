@@ -41,6 +41,13 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
     memberships: [{ organizationSlug: "carebridge-platform", role: "super_admin" }],
   },
   {
+    // A second administrator, so two-person merge approval can be tried.
+    email: `admin2@${DEMO_EMAIL_DOMAIN}`,
+    fullName: "Marcus Lindqvist",
+    locale: "en",
+    memberships: [{ organizationSlug: "carebridge-platform", role: "super_admin" }],
+  },
+  {
     email: `patient@${DEMO_EMAIL_DOMAIN}`,
     fullName: "Maya Okafor",
     locale: "en",

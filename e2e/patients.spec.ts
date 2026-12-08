@@ -191,6 +191,9 @@ test.describe.serial("clinic staff", () => {
     await dialog
       .getByLabel("Why is emergency access needed?")
       .fill("Patient collapsed in the waiting room, need allergy information");
+    // Needed only when this person already used emergency access for the patient in the last 24 hours
+    // (re-runs against the same database); harmless otherwise.
+    await dialog.getByLabel("Your password (only for more time)").fill(demoPassword());
     await open.click();
 
     await expect(page.getByText("Emergency access is active")).toBeVisible();
@@ -332,9 +335,10 @@ test.describe.serial("the patient's own record", () => {
 });
 
 test.describe.serial("platform administration", () => {
-  test("the super admin sees minimal patient data, closes and reopens an account, and merges duplicates", async ({
+  test("the super admin sees minimal patient data, closes and reopens an account, and merges duplicates with a second approver", async ({
     page,
     request,
+    browser,
   }) => {
     const a = await registerViaApi(request);
     const b = await registerViaApi(request);
@@ -372,15 +376,41 @@ test.describe.serial("platform administration", () => {
       await page.getByLabel("Search").fill(code);
       await table.getByRole("checkbox", { name: code }).check();
     }
-    await page.getByRole("button", { name: "Merge selected" }).click();
-    const merge = page.getByRole("dialog", { name: "Merge duplicate records" });
-    await expect(merge.getByText(/cannot be undone/)).toBeVisible();
+    await page.getByRole("button", { name: "Request merge" }).first().click();
+    const merge = page.getByRole("dialog", { name: "Request a merge of duplicate records" });
+    await expect(merge.getByText(/second administrator approves/)).toBeVisible();
     await merge.getByLabel("Record to keep").selectOption({ index: 1 });
     await merge
       .getByLabel(/Reason/)
       .fill("Same person registered twice, confirmed at the front desk");
-    await merge.getByRole("button", { name: "Merge records" }).click();
-    await expect(page.getByText("Records merged.")).toBeVisible();
+    await merge.getByRole("button", { name: "Request merge" }).click();
+    await expect(page.getByText(/Merge request submitted/)).toBeVisible();
+
+    // The requester cannot approve their own request.
+    const requests = page.getByRole("table", { name: "Merge requests" });
+    const mine = requests.getByRole("row", {
+      name: new RegExp(`${a.patientCode}|${b.patientCode}`),
+    });
+    await expect(mine.first().getByText(/Another administrator must decide/)).toBeVisible();
+    await expect(mine.first().getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+    // A second administrator approves.
+    const second = await browser.newContext();
+    const page2 = await second.newPage();
+    await signInAs(page2, adminPortal, `admin2@${domain}`);
+    await page2.getByRole("link", { name: "Patients" }).first().click();
+    const theirs = page2
+      .getByRole("table", { name: "Merge requests" })
+      .getByRole("row", { name: new RegExp(`${a.patientCode}|${b.patientCode}`) });
+    await theirs.first().getByRole("button", { name: "Approve" }).click();
+    await expect(page2.getByText("Request approved and applied.")).toBeVisible();
+    await expect(
+      page2
+        .getByRole("table", { name: "Merge history" })
+        .getByRole("button", { name: "Request reversal" })
+        .first(),
+    ).toBeVisible();
+    await second.close();
   });
 
   test("emergency-access alerts are visible to the administrator", async ({ page }) => {
@@ -491,5 +521,19 @@ test.describe("responsive patient screens", () => {
     const box = await drawer.boundingBox();
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(370);
     await page.screenshot({ path: "e2e/screenshots/patient-edit-drawer-rtl-mobile.png" });
+  });
+});
+
+test.describe("patient list at laptop width", () => {
+  test("Status and Actions stay reachable at 1280px", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signInAs(page, physicianPortal, reception);
+    await page.goto(`${physicianPortal.url}/patients`);
+    const table = page.getByRole("table", { name: /Patients/ });
+    const firstRow = table.getByRole("row").nth(1);
+    await expect(firstRow).toBeVisible();
+    await expect(firstRow.getByRole("link", { name: "View" })).toBeInViewport();
+    await expect(table.getByRole("columnheader", { name: "Actions" })).toBeInViewport();
+    await expectNoHorizontalScroll(page);
   });
 });

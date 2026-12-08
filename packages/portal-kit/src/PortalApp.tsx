@@ -9,6 +9,7 @@ import {
   createApiDashboardSource,
   type PortalDashboardSource,
 } from "./dashboard/source";
+import { EnvironmentBanner } from "./layout/EnvironmentBanner";
 import { PortalLayout } from "./layout/PortalLayout";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -102,6 +103,7 @@ export function PortalApp({
 }: PortalAppProps) {
   return (
     <I18nProvider>
+      <EnvironmentBanner />
       <AuthProvider portal={config.portal} apiBaseUrl={apiBaseUrl}>
         <DashboardSourceProvider value={dashboardSource}>
           {router(<PortalRoutes config={config} demoAccountEmails={demoAccountEmails} />)}

@@ -30,12 +30,30 @@ const EnvSchema = z.object({
     ),
   TRUST_PROXY: boolean.default(false),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
+  /** One-time-code requests per IP per minute (registration, linking, OTP sign-in). */
+  OTP_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(5),
   AUTO_MIGRATE: boolean.default(false),
   /** Development only. Seeds fictional organizations and accounts from @carebridge/demo-data. */
   AUTO_SEED_DEMO: boolean.default(false),
   DEMO_SEED_PASSWORD: z.string().min(12).optional(),
+  /**
+   * Whether the demo seed creates the two demo super-admin accounts. Default true for local development.
+   * Set false on any publicly reachable test site so that no platform-wide account exists unless you create one.
+   */
+  DEMO_SEED_ADMINS: boolean.default(true),
+  /** A separate, longer password for the demo super admins. Must differ from DEMO_SEED_PASSWORD. */
+  DEMO_ADMIN_PASSWORD: z.string().min(16).optional(),
   /** `console` prints one-time codes to the API log (development only). `none` disables SMS until a real gateway is added. */
-  SMS_PROVIDER: z.enum(["console", "none"]).default("console"),
+  SMS_PROVIDER: z.enum(["console", "none", "webhook"]).default("console"),
+  /** `webhook` posts `{ to, message }` as JSON to this URL (a generic provider adapter, not yet verified against a real provider). */
+  SMS_WEBHOOK_URL: z.url().optional(),
+  SMS_WEBHOOK_TOKEN: z.string().min(8).optional(),
+  /** Mobile OTP sign-in for patients. Off until a real SMS gateway is configured and tested. */
+  OTP_LOGIN_ENABLED: boolean.default(false),
+  /** Uploads are scanned before storage. Production requires `clamav` and fails closed if it is unreachable. */
+  MALWARE_SCANNER: z.enum(["none", "clamav"]).default("none"),
+  CLAMAV_HOST: z.string().min(1).default("127.0.0.1"),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
   /** Development only: where the console SMS gateway appends messages. */
   SMS_OUTBOX_FILE: z.string().min(1).default(".data/sms-outbox.jsonl"),
   /** Where patient documents are stored (local disk for now; swap FileStorage for S3 later). */
@@ -45,7 +63,9 @@ const EnvSchema = z.object({
 export type AppConfig = z.infer<typeof EnvSchema> & { isProduction: boolean };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = EnvSchema.safeParse(env);
+  // docker compose passes unset optional values as empty strings; treat those as "not set".
+  const cleaned = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+  const parsed = EnvSchema.safeParse(cleaned);
   if (!parsed.success) {
     const problems = parsed.error.issues
       .map((i) => `  - ${i.path.join(".")}: ${i.message}`)
@@ -63,10 +83,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       problems.push("JWT_ACCESS_SECRET is a placeholder");
     if (config.SMS_PROVIDER === "console")
       problems.push("SMS_PROVIDER=console prints one-time codes to logs; use a real gateway");
+    if (config.MALWARE_SCANNER === "none")
+      problems.push("MALWARE_SCANNER must be clamav so uploads are scanned");
+    if (config.OTP_LOGIN_ENABLED && config.SMS_PROVIDER !== "webhook")
+      problems.push("OTP_LOGIN_ENABLED needs a real SMS gateway (SMS_PROVIDER=webhook)");
     if (config.CORS_ORIGINS.length === 0)
       problems.push("CORS_ORIGINS must list the portal origins");
     if (problems.length)
       throw new Error(`Unsafe production configuration:\n  - ${problems.join("\n  - ")}`);
+  }
+  if (config.SMS_PROVIDER === "webhook" && (!config.SMS_WEBHOOK_URL || !config.SMS_WEBHOOK_TOKEN)) {
+    throw new Error("SMS_PROVIDER=webhook requires SMS_WEBHOOK_URL and SMS_WEBHOOK_TOKEN");
+  }
+  if (config.DEMO_ADMIN_PASSWORD && config.DEMO_ADMIN_PASSWORD === config.DEMO_SEED_PASSWORD) {
+    throw new Error("DEMO_ADMIN_PASSWORD must differ from DEMO_SEED_PASSWORD");
   }
   if (config.AUTO_SEED_DEMO && !config.DEMO_SEED_PASSWORD) {
     throw new Error("AUTO_SEED_DEMO=true requires DEMO_SEED_PASSWORD (min 12 characters)");

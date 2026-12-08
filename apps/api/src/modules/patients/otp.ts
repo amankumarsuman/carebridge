@@ -32,6 +32,8 @@ export class OtpService {
     patientId?: string;
     requestedByUserId?: string;
     organizationId?: string;
+    /** Set to false to create a challenge without sending a text (used when no account is bound, so the answer looks the same). */
+    deliver?: boolean;
   }): Promise<{ challengeId: string; expiresInSeconds: number }> {
     const since = new Date(this.now().getTime() - 10 * 60_000);
     const [recent] = await this.db
@@ -65,6 +67,7 @@ export class OtpService {
       .set({ codeHash: this.hash(row.id, code) })
       .where(eq(otpChallenges.id, row.id));
 
+    if (input.deliver === false) return { challengeId: row.id, expiresInSeconds: TTL_SECONDS };
     await this.sms.send(
       input.mobile,
       `Your CareBridge verification code is ${code}. It expires in 5 minutes. Do not share it.`,

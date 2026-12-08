@@ -22,7 +22,7 @@ import {
   TextField,
 } from "@carebridge/ui";
 import { useRef, useState } from "react";
-import { errorMessageKey } from "../errors";
+import { errorMessageKey, isConflict } from "../errors";
 import { useLoad } from "../hooks";
 import type { PatientTabProps } from "../PatientDetailPage";
 
@@ -44,6 +44,7 @@ export function DocumentsTab({ patient }: PatientTabProps) {
     [api, patient.id, allowed],
   );
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [renaming, setRenaming] = useState<PatientDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!allowed) {
@@ -78,10 +79,12 @@ export function DocumentsTab({ patient }: PatientTabProps) {
     try {
       await api.call(apiRoutes.removeDocument, {
         params: { patientId: patient.id, documentId: doc.id },
+        query: { expectedUpdatedAt: doc.updatedAt },
       });
       reload();
     } catch (e) {
-      setError(t(errorMessageKey(e)));
+      setError(t(isConflict(e) ? "documents.changed" : errorMessageKey(e)));
+      if (isConflict(e)) reload();
     }
   };
 
@@ -147,7 +150,17 @@ export function DocumentsTab({ patient }: PatientTabProps) {
                 render: (d) => formatSize(d.sizeBytes),
               },
               {
+                key: "scan",
+                header: t("documents.col.scan"),
+                render: (d) => (
+                  <Badge tone={d.scanStatus === "clean" ? "success" : "neutral"}>
+                    {t(`documents.scan.${d.scanStatus}`)}
+                  </Badge>
+                ),
+              },
+              {
                 key: "actions",
+                pin: "end",
                 header: t("list.col.actions"),
                 render: (d) => (
                   <span className="cb-inline">
@@ -156,9 +169,14 @@ export function DocumentsTab({ patient }: PatientTabProps) {
                     </Button>
                     {patient.access.level === "self" ||
                     d.uploadedByName === session?.user.fullName ? (
-                      <Button variant="ghost" onClick={() => void remove(d)}>
-                        {t("common.remove")}
-                      </Button>
+                      <>
+                        <Button variant="ghost" onClick={() => setRenaming(d)}>
+                          {t("documents.rename")}
+                        </Button>
+                        <Button variant="ghost" onClick={() => void remove(d)}>
+                          {t("common.remove")}
+                        </Button>
+                      </>
                     ) : null}
                   </span>
                 ),
@@ -172,6 +190,20 @@ export function DocumentsTab({ patient }: PatientTabProps) {
         onClose={() => setUploadOpen(false)}
         patientId={patient.id}
         onUploaded={reload}
+      />
+      <RenameDialog
+        doc={renaming}
+        patientId={patient.id}
+        onClose={() => setRenaming(null)}
+        onDone={() => {
+          setRenaming(null);
+          reload();
+        }}
+        onConflict={() => {
+          setRenaming(null);
+          setError(t("documents.changed"));
+          reload();
+        }}
       />
     </Card>
   );
@@ -280,6 +312,83 @@ function UploadDialog({
           </option>
         ))}
       </Select>
+    </Dialog>
+  );
+}
+
+function RenameDialog({
+  doc,
+  patientId,
+  onClose,
+  onDone,
+  onConflict,
+}: {
+  doc: PatientDocument | null;
+  patientId: string;
+  onClose(): void;
+  onDone(): void;
+  onConflict(): void;
+}) {
+  const { t } = useI18n();
+  const { api } = useAuth();
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
+  // Start from the current title each time a different document is opened.
+  if (doc && doc.id !== shown) {
+    setShown(doc.id);
+    setTitle(doc.title);
+    setError(null);
+  }
+  if (!doc && shown) setShown(null);
+
+  const save = async () => {
+    if (!doc) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.call(apiRoutes.updateDocument, {
+        params: { patientId, documentId: doc.id },
+        body: { title: title.trim(), expectedUpdatedAt: doc.updatedAt },
+      });
+      onDone();
+    } catch (e) {
+      if (isConflict(e)) onConflict();
+      else setError(t(errorMessageKey(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={doc !== null}
+      onClose={onClose}
+      title={t("documents.rename")}
+      closeLabel={t("common.close")}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button loading={busy} disabled={!title.trim()} onClick={() => void save()}>
+            {t("common.save")}
+          </Button>
+        </>
+      }
+    >
+      {error ? (
+        <Alert tone="danger" role="alert">
+          {error}
+        </Alert>
+      ) : null}
+      <TextField
+        label={t("documents.col.title")}
+        value={title}
+        maxLength={120}
+        onChange={(e) => setTitle(e.target.value)}
+      />
     </Dialog>
   );
 }

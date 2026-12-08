@@ -45,3 +45,21 @@ export const MeResponseSchema = SessionSchema.omit({ accessToken: true, expiresI
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 
 export const OkResponseSchema = z.object({ ok: z.literal(true) });
+
+// ---- sign-in methods ------------------------------------------------------------------------
+
+/** Which sign-in methods this server accepts. OTP is false unless explicitly enabled. */
+export const AuthMethodsSchema = z.object({ password: z.literal(true), otp: z.boolean() });
+
+export const OtpLoginRequestSchema = z.object({
+  mobile: z
+    .string()
+    .transform((value) => value.replace(/[\s\-().]/g, ""))
+    .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/)),
+  portal: PortalSchema,
+});
+export const OtpLoginVerifySchema = z.object({
+  challengeId: z.uuid(),
+  code: z.string().regex(/^\d{6}$/),
+  portal: PortalSchema,
+});

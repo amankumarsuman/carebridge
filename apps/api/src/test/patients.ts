@@ -117,3 +117,28 @@ export function multipart(
 }
 
 export const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+
+let accountCounter = 0;
+
+/** Creates a brand-new patient account through the real OTP self-registration flow. */
+export async function registerSelf(ctx: TestContext, overrides: Record<string, unknown> = {}) {
+  const t = api(ctx);
+  const data = person({
+    email: `self.${Date.now()}.${++accountCounter}@example.org`,
+    ...overrides,
+  });
+  const { challengeId } = t.ok<{ challengeId: string }>(
+    await t.call(null, "POST", "/patient-registration/otp", { mobile: data.mobile }),
+  );
+  const code = ctx.sms.lastCodeFor(data.mobile as string);
+  const res = await t.call(null, "POST", "/patient-registration", {
+    ...data,
+    password: "a-long-enough-password",
+    challengeId,
+    code,
+    noticeVersion: "2026-01",
+  });
+  const session = t.ok<Session>(res);
+  const patient = t.ok<PatientDetail>(await t.call(session, "GET", "/patients/mine"));
+  return { session, patient, data, email: (data as { email?: string }).email as string };
+}

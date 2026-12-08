@@ -436,7 +436,13 @@ describe("documents, authorship and consent", () => {
     const mine = t.ok<PatientDetail>(await t.call(patient, "GET", "/patients/mine"));
     const doc = t.ok<PatientDocument>(await uploadPdf(patient, mine.id, "My lab printout"));
     expect(doc.originOrganizationId).toBeNull();
-    t.ok(await t.call(patient, "DELETE", `/patients/${mine.id}/documents/${doc.id}`));
+    t.ok(
+      await t.call(
+        patient,
+        "DELETE",
+        `/patients/${mine.id}/documents/${doc.id}?expectedUpdatedAt=${encodeURIComponent(doc.updatedAt)}`,
+      ),
+    );
     expect(
       t
         .ok<{ items: PatientDocument[] }>(
@@ -451,8 +457,18 @@ describe("documents, authorship and consent", () => {
     const maya = await t.findPatient(doctor, "Maya Okafor");
     const doc = t.ok<PatientDocument>(await uploadPdf(doctor, maya.id, "Mine"));
     const other = await t.loginAt("physician", "physician", RIVERSIDE);
-    t.ok(await t.call(other, "DELETE", `/patients/${maya.id}/documents/${doc.id}`)); // same author
-    const again = await t.call(other, "DELETE", `/patients/${maya.id}/documents/${doc.id}`);
+    t.ok(
+      await t.call(
+        other,
+        "DELETE",
+        `/patients/${maya.id}/documents/${doc.id}?expectedUpdatedAt=${encodeURIComponent(doc.updatedAt)}`,
+      ),
+    ); // same author
+    const again = await t.call(
+      other,
+      "DELETE",
+      `/patients/${maya.id}/documents/${doc.id}?expectedUpdatedAt=${encodeURIComponent(doc.updatedAt)}`,
+    );
     expect(again.statusCode).toBe(404);
   });
 });
@@ -612,7 +628,7 @@ describe("family members", () => {
     );
   });
 
-  it("will not treat an adult as a dependant without a recorded authorization, and never as a ward", async () => {
+  it("will not add an adult as a dependant: adults must be invited and must accept", async () => {
     const patient = await t.loginAt("patient", "patient");
     const mine = t.ok<PatientDetail>(await t.call(patient, "GET", "/patients/mine"));
     const adult = {
@@ -622,37 +638,19 @@ describe("family members", () => {
       gender: "male",
       preferredLanguage: "en",
     };
-    expect(
-      (
-        await t.call(patient, "POST", `/patients/${mine.id}/family`, {
-          relationship: "spouse",
-          representation: "guardian",
-          authorizationAttested: true,
-          member: adult,
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await t.call(patient, "POST", `/patients/${mine.id}/family`, {
-          relationship: "spouse",
-          representation: "authorized_representative",
-          member: adult,
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await t.call(patient, "POST", `/patients/${mine.id}/family`, {
-          relationship: "spouse",
-          representation: "authorized_representative",
-          authorizationAttested: true,
-          member: adult,
-        })
-      ).statusCode,
-    ).toBe(200);
+    for (const extra of [
+      {},
+      { representation: "authorized_representative", authorizationAttested: true },
+    ]) {
+      const res = await t.call(patient, "POST", `/patients/${mine.id}/family`, {
+        relationship: "spouse",
+        member: adult,
+        ...extra,
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.details[0].path).toBe("member.dateOfBirth");
+    }
   });
-
   it("does not let staff manage family links", async () => {
     const reception = await t.loginAt("reception", "physician");
     const maya = await t.findPatient(reception, "Maya Okafor");

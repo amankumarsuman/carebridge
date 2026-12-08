@@ -7,8 +7,10 @@
 
 :root {
   --cb-font:
-    "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Helvetica Neue",
-    Arial, sans-serif;
+    "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Nirmala UI",
+    "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu",
+    "Noto Sans Gujarati", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi",
+    "Noto Sans Oriya", "Helvetica Neue", Arial, sans-serif;
 
   --cb-space-1: 0.25rem;
   --cb-space-2: 0.5rem;
@@ -422,6 +424,16 @@ svg {
   .cb-table th:first-child {
     padding-inline-start: var(--cb-space-5);
   }
+  /* Keeps row actions reachable when the table is wider than its card (for example at 1280px). */
+  .cb-table .cb-col--pin-end {
+    position: sticky;
+    inset-inline-end: 0;
+    background: var(--cb-surface);
+    box-shadow: inset 1px 0 0 var(--cb-border);
+  }
+  .cb-table thead .cb-col--pin-end {
+    background: var(--cb-surface-muted);
+  }
 }
 @media (max-width: 40rem) {
   .cb-table thead {
@@ -557,14 +569,14 @@ svg {
 
 /* ---------- App shell ---------- */
 .cb-shell {
-  min-block-size: 100dvh;
+  min-block-size: calc(100dvh - var(--cb-env-h, 0px));
   display: grid;
   grid-template-columns: var(--cb-sidebar-width) minmax(0, 1fr);
 }
 .cb-sidebar {
   position: sticky;
-  inset-block-start: 0;
-  block-size: 100dvh;
+  inset-block-start: var(--cb-env-h, 0px);
+  block-size: calc(100dvh - var(--cb-env-h, 0px));
   display: flex;
   flex-direction: column;
   background: var(--cb-surface);
@@ -715,7 +727,7 @@ svg {
   }
   .cb-sidebar {
     position: fixed;
-    inset-block: 0;
+    inset-block: var(--cb-env-h, 0px) 0;
     inset-inline-start: 0;
     z-index: 40;
     inline-size: min(var(--cb-sidebar-width), 85vw);
@@ -762,7 +774,7 @@ svg {
 
 /* ---------- Auth page ---------- */
 .cb-auth {
-  min-block-size: 100dvh;
+  min-block-size: calc(100dvh - var(--cb-env-h, 0px));
   display: grid;
   place-items: center;
   padding: var(--cb-space-4);
@@ -798,6 +810,36 @@ svg {
   font-weight: 600;
   color: var(--cb-tone-warning-fg);
   background: var(--cb-tone-warning-bg);
+}
+
+/* Test / demo environment strip: pinned to the top of every portal page (see EnvironmentBanner). */
+html[data-env-banner] {
+  --cb-env-h: 2.25rem;
+}
+.cb-env-banner {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  block-size: var(--cb-env-h);
+  padding-inline: var(--cb-space-3);
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #ffffff;
+  background: #8a1c1c;
+}
+@media (max-width: 40rem) {
+  html[data-env-banner] {
+    --cb-env-h: 3.25rem;
+  }
+  .cb-env-banner {
+    font-size: 0.72rem;
+  }
 }
 
 .cb-table time {

@@ -7,10 +7,12 @@
     "dev": "tsx watch --clear-screen=false src/server.ts",
     "build": "tsc --noEmit && tsup",
     "start": "node dist/server.js",
+    "start:test": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate-cli.ts",
-    "db:seed:demo": "tsx src/db/seed-cli.ts"
+    "db:seed:demo": "tsx src/db/seed-cli.ts",
+    "admin:create": "tsx src/db/create-admin-cli.ts"
   },
   "dependencies": {
     "@carebridge/contracts": "*",

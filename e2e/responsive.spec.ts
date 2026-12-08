@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { PORTALS, expectNoHorizontalScroll, signIn } from "./helpers";
 
 const VIEWPORTS = [
@@ -7,6 +7,18 @@ const VIEWPORTS = [
   { name: "desktop", width: 1280, height: 800 },
 ] as const;
 
+/** Every portal build must carry the test banner, pinned to the very top and readable at every width. */
+async function expectTestBanner(page: Page) {
+  const banner = page.getByTestId("env-banner");
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText("TEST ENVIRONMENT");
+  await expect(banner).toContainText("fictional data only");
+  const box = await banner.boundingBox();
+  expect(box?.y, "banner is at the top of the page").toBeCloseTo(0, 0);
+  const overflow = await banner.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow, "banner text is not clipped").toBeLessThanOrEqual(0);
+}
+
 for (const portal of PORTALS) {
   test.describe(`${portal.key} portal`, () => {
     test("login page is responsive", async ({ page }) => {
@@ -14,6 +26,7 @@ for (const portal of PORTALS) {
       await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport);
+        await expectTestBanner(page);
         await expectNoHorizontalScroll(page);
         await page.screenshot({ path: `e2e/screenshots/${portal.key}-login-${viewport.name}.png` });
       }
@@ -32,6 +45,7 @@ for (const portal of PORTALS) {
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport);
         await expect(page.locator(".cb-stat").first()).toBeVisible();
+        await expectTestBanner(page);
         await expectNoHorizontalScroll(page);
         await page.screenshot({
           path: `e2e/screenshots/${portal.key}-dashboard-${viewport.name}.png`,
@@ -40,6 +54,11 @@ for (const portal of PORTALS) {
 
         if (viewport.name === "desktop") {
           await expect(sidebar).toBeVisible();
+          // The pinned sidebar starts below the banner and still fits the window.
+          const bannerBox = await page.getByTestId("env-banner").boundingBox();
+          const sidebarBox = await sidebar.boundingBox();
+          expect(sidebarBox?.y ?? 0).toBeGreaterThanOrEqual((bannerBox?.height ?? 0) - 1);
+          expect((sidebarBox?.y ?? 0) + (sidebarBox?.height ?? 0)).toBeLessThanOrEqual(801);
           await expect(menuButton).toBeHidden();
           for (const label of portal.nav)
             await expect(nav.getByRole("link", { name: label })).toBeVisible();

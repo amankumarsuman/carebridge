@@ -21,6 +21,7 @@ export function EmergencyAccessDialog({
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [justification, setJustification] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +37,10 @@ export function EmergencyAccessDialog({
       }
       await api.call(apiRoutes.breakGlass, {
         params: { patientId: match.patientId },
-        body: { justification: justification.trim() },
+        body: {
+          justification: justification.trim(),
+          ...(password ? { password } : {}),
+        },
       });
       onClose();
       navigate(`${basePath}/${match.patientId}`);
@@ -88,6 +92,14 @@ export function EmergencyAccessDialog({
         minLength={20}
         maxLength={1000}
       />
+      <TextField
+        label={t("emergency.password")}
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoComplete="current-password"
+      />
+      <p className="cb-field__hint">{t("emergency.passwordHint")}</p>
       <p className="cb-field__hint">{t("emergency.hint")}</p>
     </Dialog>
   );

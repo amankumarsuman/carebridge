@@ -1,27 +1,34 @@
 {
-    "version":  "7",
-    "dialect":  "postgresql",
-    "entries":  [
-                    {
-                        "idx":  0,
-                        "version":  "7",
-                        "when":  1796660576397,
-                        "tag":  "0000_flat_kylun",
-                        "breakpoints":  true
-                    },
-                    {
-                        "idx":  1,
-                        "version":  "7",
-                        "when":  1796705121494,
-                        "tag":  "0001_patient_management",
-                        "breakpoints":  true
-                    },
-                    {
-                        "idx":  2,
-                        "version":  "7",
-                        "when":  1796705127982,
-                        "tag":  "0002_patient_integrity_triggers",
-                        "breakpoints":  true
-                    }
-                ]
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796660576397,
+      "tag": "0000_flat_kylun",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796705121494,
+      "tag": "0001_patient_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796705127982,
+      "tag": "0002_patient_integrity_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796712491044,
+      "tag": "0003_revision_2_security",
+      "breakpoints": true
+    }
+  ]
 }

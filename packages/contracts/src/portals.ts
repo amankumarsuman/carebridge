@@ -4,7 +4,25 @@ export const PORTALS = ["patient", "physician", "laboratory", "pharmacy", "super
 export const PortalSchema = z.enum(PORTALS);
 export type Portal = z.infer<typeof PortalSchema>;
 
-export const LOCALES = ["en", "es", "ar"] as const;
+/** UI languages. en, es, ar have complete catalogues; the Indian languages have core catalogues and fall back to English. */
+export const LOCALES = [
+  "en",
+  "es",
+  "ar",
+  "hi",
+  "bn",
+  "te",
+  "mr",
+  "ta",
+  "gu",
+  "kn",
+  "ml",
+  "pa",
+  "or",
+  "as",
+  "ur",
+  "mai",
+] as const;
 export const LocaleSchema = z.enum(LOCALES);
 export type Locale = z.infer<typeof LocaleSchema>;
 export const DEFAULT_LOCALE: Locale = "en";

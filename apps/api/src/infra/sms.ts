@@ -34,8 +34,40 @@ export class UnavailableSmsGateway implements SmsGateway {
   }
 }
 
+/**
+ * Generic HTTP adapter: POST { to, message } with a bearer token. Real providers (MSG91, Twilio, …) each
+ * need their own payload and, in India, registered sender IDs and DLT templates, so this is a starting
+ * point that must be verified against the chosen provider before production.
+ */
+export class WebhookSmsGateway implements SmsGateway {
+  constructor(
+    private readonly url: string,
+    private readonly token: string,
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+  async send(to: string, message: string): Promise<void> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(this.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
+        body: JSON.stringify({ to, message }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new AppError("internal_error", "SMS delivery failed", undefined, 502);
+    }
+    if (!response.ok) throw new AppError("internal_error", "SMS delivery failed", undefined, 502);
+  }
+}
+
 export function createSmsGateway(config: AppConfig, log: FastifyBaseLogger): SmsGateway {
-  return config.SMS_PROVIDER === "console"
-    ? new ConsoleSmsGateway(log, config.SMS_OUTBOX_FILE)
-    : new UnavailableSmsGateway();
+  if (config.SMS_PROVIDER === "console") return new ConsoleSmsGateway(log, config.SMS_OUTBOX_FILE);
+  if (config.SMS_PROVIDER === "webhook") {
+    return new WebhookSmsGateway(
+      config.SMS_WEBHOOK_URL as string,
+      config.SMS_WEBHOOK_TOKEN as string,
+    );
+  }
+  return new UnavailableSmsGateway();
 }

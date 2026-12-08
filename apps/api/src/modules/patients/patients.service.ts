@@ -1,4 +1,6 @@
 import {
+  BREAK_GLASS_MINUTES,
+  BREAK_GLASS_REAUTH_WINDOW_HOURS,
   PRIVACY_NOTICE_VERSION,
   PatientListQuerySchema,
   can,
@@ -20,6 +22,7 @@ import {
   desc,
   eq,
   exists,
+  gt,
   gte,
   ilike,
   inArray,
@@ -41,6 +44,7 @@ import {
   patientAddresses,
   patientCareRelationships,
   patientClinicalProfiles,
+  patientConsents,
   patientContacts,
   patientEmergencyContacts,
   patientIdentifiers,
@@ -1012,7 +1016,7 @@ export class PatientService {
     auth: AuthContext,
     meta: RequestMeta,
     patientId: string,
-    justification: string,
+    input: { justification: string; password?: string | undefined },
   ): Promise<PatientDetail> {
     const orgId = auth.activeOrganizationId;
     requirePermission(auth, "patient:break_glass", orgId);
@@ -1022,31 +1026,62 @@ export class PatientService {
       .where(and(eq(patients.id, patientId), eq(patients.status, "active")));
     if (!target) throw new AppError("not_found", "Patient not found");
 
-    const expiresAt = new Date(Date.now() + 4 * 60 * 60 * 1000);
+    // A second request soon after the first is an extension, and extensions need the password again.
+    const since = new Date(Date.now() - BREAK_GLASS_REAUTH_WINDOW_HOURS * 3_600_000);
+    const [previous] = await this.db
+      .select({ id: patientConsents.id })
+      .from(patientConsents)
+      .where(
+        and(
+          eq(patientConsents.patientId, target.id),
+          eq(patientConsents.purpose, "break_glass"),
+          eq(patientConsents.granteeUserId, auth.userId),
+          gt(patientConsents.grantedAt, since),
+        ),
+      )
+      .limit(1);
+    if (previous) {
+      const confirmed = input.password
+        ? await this.deps.auth.confirmPassword(auth.userId, input.password)
+        : false;
+      if (!confirmed) {
+        await logPatientAccess(this.db, {
+          patientId: target.id,
+          auth,
+          action: "patient.break_glass_reauth_failed",
+          basis: "break_glass",
+          outcome: "denied",
+          alert: true,
+          meta,
+        });
+        throw new AppError("forbidden", "Confirm your password to extend emergency access");
+      }
+    }
+
+    const expiresAt = new Date(Date.now() + BREAK_GLASS_MINUTES * 60_000);
     await recordConsent(this.db, {
       patientId: target.id,
       purpose: "break_glass",
       granteeOrganizationId: orgId,
       granteeUserId: auth.userId,
       scope: ["demographics", "clinical", "documents"],
-      justification,
+      justification: input.justification,
       method: "staff_on_behalf",
       grantedByUserId: auth.userId,
       expiresAt,
     });
-    // The alert flag surfaces this entry in the platform audit view and to the patient.
+    // The alert flag surfaces this entry in the platform audit view and in the patient's own history.
     await logPatientAccess(this.db, {
       patientId: target.id,
       auth,
-      action: "patient.break_glass",
+      action: previous ? "patient.break_glass_extended" : "patient.break_glass",
       basis: "break_glass",
       alert: true,
       meta,
-      metadata: { expiresAt: expiresAt.toISOString() },
+      metadata: { expiresAt: expiresAt.toISOString(), minutes: BREAK_GLASS_MINUTES },
     });
     return this.detailFor(auth, meta, target.id, "patient.view");
   }
-
   // ---------------------------------------------------------------------------------------
   // Clinical profile (optional, self-reported or clinician-entered; no diagnoses live here)
   // ---------------------------------------------------------------------------------------

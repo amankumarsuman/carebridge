@@ -91,6 +91,7 @@ describe("configuration guards", () => {
     JWT_ACCESS_SECRET: "a-real-looking-secret-of-sufficient-length-0123",
     CORS_ORIGINS: "https://app.example.org",
     SMS_PROVIDER: "none",
+    MALWARE_SCANNER: "clamav",
   };
 
   it("accepts a safe production configuration", () => {
@@ -103,6 +104,8 @@ describe("configuration guards", () => {
     ["a placeholder secret", { JWT_ACCESS_SECRET: "replace-with-at-least-32-random-characters" }],
     ["missing CORS origins", { CORS_ORIGINS: "" }],
     ["the console SMS gateway", { SMS_PROVIDER: "console" }],
+    ["no malware scanner", { MALWARE_SCANNER: "none" }],
+    ["OTP login without a real SMS gateway", { OTP_LOGIN_ENABLED: "true" }],
   ])("refuses production with %s", (_name, override) => {
     expect(() => loadConfig({ ...base, NODE_ENV: "production", ...override })).toThrow();
   });

@@ -1,3 +1,4 @@
+import "./browser";
 export * from "./portals";
 export * from "./permissions";
 export * from "./authorization";

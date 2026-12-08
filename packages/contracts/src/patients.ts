@@ -426,7 +426,15 @@ export const GrantConsentSchema = z.object({
 });
 export const ConsentParamsSchema = PatientIdParamsSchema.extend({ consentId: z.uuid() });
 
-export const BreakGlassSchema = z.object({ justification: z.string().trim().min(20).max(1000) });
+/** Emergency access lasts this long; more time needs explicit reauthorization. */
+export const BREAK_GLASS_MINUTES = 60;
+/** A second request inside this window counts as an extension and needs the password again. */
+export const BREAK_GLASS_REAUTH_WINDOW_HOURS = 24;
+export const BreakGlassSchema = z.object({
+  justification: z.string().trim().min(20).max(1000),
+  /** Required for an extension: the person's current password. */
+  password: z.string().min(1).max(256).optional(),
+});
 
 // ---- care relationships -----------------------------------------------------------------
 
@@ -472,11 +480,9 @@ export const FamilyMemberSchema = z.object({
 });
 export const FamilyListSchema = z.object({ items: z.array(FamilyMemberSchema) });
 
+/** Adds a child (under 18) the manager is the guardian of. Adults must be invited (see FamilyInvitation). */
 export const AddFamilyMemberSchema = z.object({
   relationship: FamilyRelationshipSchema,
-  representation: z.enum(["guardian", "authorized_representative"]),
-  /** Required unless the member is under 18: the manager confirms they are authorized to act. */
-  authorizationAttested: z.boolean().optional(),
   member: z.object({
     firstName: name(80),
     middleName: z.string().trim().max(80).optional(),
@@ -503,10 +509,50 @@ export const PatientDocumentSchema = z.object({
   originOrganizationName: z.string().nullable(),
   uploadedByName: z.string(),
   uploadedAt: z.iso.datetime(),
+  /** Send back on edit or removal: a mismatch means someone else changed it first. */
+  updatedAt: z.iso.datetime(),
+  scanStatus: z.enum(["clean", "unscanned"]),
 });
 export type PatientDocument = z.infer<typeof PatientDocumentSchema>;
 export const PatientDocumentListSchema = z.object({ items: z.array(PatientDocumentSchema) });
 export const DocumentParamsSchema = PatientIdParamsSchema.extend({ documentId: z.uuid() });
+export const UpdateDocumentSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  kind: DocumentKindSchema.optional(),
+  expectedUpdatedAt: z.iso.datetime(),
+});
+export const RemoveDocumentQuerySchema = z.object({ expectedUpdatedAt: z.iso.datetime() });
+
+// ---- adult family: invitation and acceptance -----------------------------------------------
+
+export const FamilyInvitationCreateSchema = z.object({
+  inviteePatientCode: z.string().trim().min(8).max(32),
+  inviteeDateOfBirth: DateOfBirthSchema,
+  relationship: FamilyRelationshipSchema,
+});
+export const FamilyInvitationSchema = z.object({
+  id: z.uuid(),
+  direction: z.enum(["outgoing", "incoming"]),
+  status: z.enum(["pending", "accepted", "declined", "cancelled", "expired"]),
+  relationship: FamilyRelationshipSchema,
+  /** Incoming: who is asking. Outgoing: the Patient ID that was entered (the name is never shown). */
+  otherParty: z.string(),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+});
+export const FamilyInvitationListSchema = z.object({ items: z.array(FamilyInvitationSchema) });
+export const FamilyInvitationParamsSchema = PatientIdParamsSchema.extend({
+  invitationId: z.uuid(),
+});
+export const RespondInvitationSchema = z.object({ decision: z.enum(["accept", "decline"]) });
+export const RepresentativeSchema = z.object({
+  linkId: z.uuid(),
+  fullName: z.string(),
+  relationship: FamilyRelationshipSchema,
+  representation: RepresentationSchema,
+  startedAt: z.iso.datetime(),
+});
+export const RepresentativeListSchema = z.object({ items: z.array(RepresentativeSchema) });
 
 // ---- access history ---------------------------------------------------------------------
 
@@ -561,16 +607,71 @@ export const PlatformPatientStatusSchema = z.object({
   status: z.enum(["active", "inactive"]),
   reason: z.string().trim().min(10).max(500),
 });
-export const MergePatientsSchema = z.object({
-  survivorPatientId: z.uuid(),
-  duplicatePatientId: z.uuid(),
-  reason: z.string().trim().min(20).max(1000),
+// ---- merge: two-person approval --------------------------------------------------------------
+
+export const MergeRequestCreateSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("merge"),
+    survivorPatientId: z.uuid(),
+    duplicatePatientId: z.uuid(),
+    reason: z.string().trim().min(20).max(1000),
+  }),
+  z.object({
+    kind: z.literal("unmerge"),
+    /** The merge-history row to reverse. */
+    historyId: z.uuid(),
+    reason: z.string().trim().min(20).max(1000),
+  }),
+]);
+export type MergeRequestCreate = z.infer<typeof MergeRequestCreateSchema>;
+export const MergePatientRefSchema = z.object({
+  id: z.uuid(),
+  patientCode: z.string(),
+  fullName: z.string(),
 });
-export const MergeResultSchema = z.object({
-  survivorPatientId: z.uuid(),
-  mergedPatientId: z.uuid(),
-  moved: z.record(z.string(), z.number().int()),
+export const MergeRequestSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(["merge", "unmerge"]),
+  status: z.enum(["pending", "approved", "rejected", "cancelled"]),
+  reason: z.string(),
+  requestedByName: z.string(),
+  requestedByUserId: z.uuid(),
+  requestedAt: z.iso.datetime(),
+  decidedByName: z.string().nullable(),
+  decidedAt: z.iso.datetime().nullable(),
+  decisionNote: z.string().nullable(),
+  survivor: MergePatientRefSchema,
+  duplicate: MergePatientRefSchema,
+  historyId: z.uuid().nullable(),
+  /** After approval: rows moved (or restored). */
+  moved: z.record(z.string(), z.number().int()).nullable(),
 });
+export type MergeRequest = z.infer<typeof MergeRequestSchema>;
+export const MergeRequestQuerySchema = z.object({
+  status: z.enum(["pending", "approved", "rejected", "cancelled"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const MergeRequestListSchema = z.object({
+  items: z.array(MergeRequestSchema),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+  total: z.number().int(),
+});
+export const MergeRequestParamsSchema = z.object({ requestId: z.uuid() });
+export const MergeRejectSchema = z.object({ note: z.string().trim().min(3).max(500) });
+export const MergeHistoryEntrySchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(["merge", "unmerge"]),
+  survivor: MergePatientRefSchema,
+  mergedPatient: MergePatientRefSchema,
+  mergedByName: z.string(),
+  reason: z.string(),
+  createdAt: z.iso.datetime(),
+  /** True when a manifest exists and the merge has not been reversed yet. */
+  reversible: z.boolean(),
+});
+export const MergeHistoryListSchema = z.object({ items: z.array(MergeHistoryEntrySchema) });
 export const PlatformAccessLogQuerySchema = z.object({
   patientId: z.uuid().optional(),
   alertsOnly: z.enum(["true", "false"]).optional(),

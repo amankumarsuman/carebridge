@@ -14,11 +14,15 @@ import multipart from "@fastify/multipart";
 import { createSmsGateway, type SmsGateway } from "./infra/sms";
 import { LocalDiskStorage, type FileStorage } from "./infra/storage";
 import { AuthService } from "./modules/auth/auth.service";
+import { OtpLoginService } from "./modules/auth/otp-login";
+import { createScanner, type MalwareScanner } from "./infra/scanner";
 import { OtpService } from "./modules/patients/otp";
 import { PatientService } from "./modules/patients/patients.service";
 import { PlatformPatientService } from "./modules/patients/platform.service";
 import { registerPatientRoutes } from "./modules/patients/patients.routes";
-import { ConsentService, DocumentService, FamilyService } from "./modules/patients/sharing.service";
+import { DocumentService } from "./modules/patients/documents.service";
+import { FamilyService } from "./modules/patients/family.service";
+import { ConsentService } from "./modules/patients/sharing.service";
 import { registerAuthRoutes } from "./modules/auth/auth.routes";
 import { registerOrganizationRoutes } from "./modules/organizations/organizations.routes";
 import "./context";
@@ -29,6 +33,8 @@ export interface BuildAppOptions {
   ping: () => Promise<void>;
   /** Replace the SMS gateway (tests capture messages here). */
   sms?: SmsGateway;
+  /** Replace the malware scanner (tests use a fake clamd). */
+  scanner?: MalwareScanner;
   /** Replace document storage (tests use memory). */
   storage?: FileStorage;
   /** Disable logging in tests. */
@@ -89,11 +95,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     config,
     db,
     auth,
+    otpLogin: new OtpLoginService(db, config, otp, auth),
     patientModule: {
       patients: new PatientService({ db, config, sms, otp, auth, log: app.log }),
       consents: new ConsentService(db),
       family: new FamilyService(db),
-      documents: new DocumentService(db, storage),
+      documents: new DocumentService(db, storage, options.scanner ?? createScanner(config)),
       platform: new PlatformPatientService(db),
     },
   });

@@ -2,13 +2,12 @@ import type { AuthorizationSubject, Membership, Portal } from "@carebridge/contr
 import type { AppConfig } from "./config";
 import type { AppDatabase } from "./db/client";
 import type { AuthService } from "./modules/auth/auth.service";
-import type { PlatformPatientService } from "./modules/patients/platform.service";
+import type { OtpLoginService } from "./modules/auth/otp-login";
+import type { DocumentService } from "./modules/patients/documents.service";
+import type { FamilyService } from "./modules/patients/family.service";
 import type { PatientService } from "./modules/patients/patients.service";
-import type {
-  ConsentService,
-  DocumentService,
-  FamilyService,
-} from "./modules/patients/sharing.service";
+import type { PlatformPatientService } from "./modules/patients/platform.service";
+import type { ConsentService } from "./modules/patients/sharing.service";
 
 export interface AuthContext {
   userId: string;
@@ -32,6 +31,7 @@ export interface AppDeps {
   config: AppConfig;
   db: AppDatabase;
   auth: AuthService;
+  otpLogin: OtpLoginService;
   patientModule: PatientModule;
 }
 
