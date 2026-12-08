@@ -1,0 +1,99 @@
+# Production stack: PostgreSQL, ClamAV, one-shot migrations, the API and Caddy (serves the five portals).
+# UNVERIFIED: written without Docker available. Read docs/patient-management/PRODUCTION_READINESS.md first.
+#
+#   cp .env.production.example .env.production      # then fill in every value
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#   docker compose -f docker-compose.prod.yml --env-file .env.production run --rm \
+#     -e ADMIN_EMAIL=you@example.com -e ADMIN_NAME="Your Name" -e ADMIN_PASSWORD=... api node dist/create-admin-cli.js
+#
+# Only Caddy publishes ports. The database, ClamAV and the API are reachable inside the network only.
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://${POSTGRES_USER:-carebridge}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-carebridge}
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET (32+ random characters)}
+  CORS_ORIGINS: https://${PATIENT_HOST},https://${PHYSICIAN_HOST},https://${LABORATORY_HOST},https://${PHARMACY_HOST},https://${ADMIN_HOST}
+  TRUST_PROXY: "true"
+  LOGIN_RATE_LIMIT_MAX: ${LOGIN_RATE_LIMIT_MAX:-10}
+  AUTO_MIGRATE: "false"
+  AUTO_SEED_DEMO: "false"
+  MALWARE_SCANNER: clamav
+  CLAMAV_HOST: clamav
+  CLAMAV_PORT: "3310"
+  OTP_LOGIN_ENABLED: ${OTP_LOGIN_ENABLED:-false}
+  SMS_PROVIDER: ${SMS_PROVIDER:-none}
+  SMS_WEBHOOK_URL: ${SMS_WEBHOOK_URL:-}
+  SMS_WEBHOOK_TOKEN: ${SMS_WEBHOOK_TOKEN:-}
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-carebridge}
+      POSTGRES_DB: ${POSTGRES_DB:-carebridge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes:
+      - clamdb:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    command: ["node", "dist/migrate-cli.js"]
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    environment: *api-env
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      clamav:
+        condition: service_healthy
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      PATIENT_HOST: ${PATIENT_HOST:?set PATIENT_HOST}
+      PHYSICIAN_HOST: ${PHYSICIAN_HOST:?set PHYSICIAN_HOST}
+      LABORATORY_HOST: ${LABORATORY_HOST:?set LABORATORY_HOST}
+      PHARMACY_HOST: ${PHARMACY_HOST:?set PHARMACY_HOST}
+      ADMIN_HOST: ${ADMIN_HOST:?set ADMIN_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+volumes:
+  pgdata:
+  clamdb:
+  uploads:
+  caddy_data:
+  caddy_config:

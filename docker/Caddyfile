@@ -1,0 +1,36 @@
+# One host name per portal. Set the *_HOST variables in .env.production (see .env.production.example).
+# Caddy obtains and renews TLS certificates automatically once DNS points at this server.
+(portal) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		root * /srv/{args[0]}
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$PATIENT_HOST} {
+	import portal patient
+}
+{$PHYSICIAN_HOST} {
+	import portal physician
+}
+{$LABORATORY_HOST} {
+	import portal laboratory
+}
+{$PHARMACY_HOST} {
+	import portal pharmacy
+}
+{$ADMIN_HOST} {
+	import portal admin
+}

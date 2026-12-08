@@ -1,0 +1,27 @@
+# Normalise line endings so Windows, macOS and Linux checkouts produce identical files.
+# Text files are stored with LF in the repository and checked out with LF everywhere
+# (matches .editorconfig and Prettier's "endOfLine": "lf").
+* text=auto eol=lf
+
+# Windows-only scripts need CRLF to run.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Never touch binary files.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+
+# Generated migration metadata: keep it out of language statistics and review noise.
+apps/api/drizzle/meta/*.json linguist-generated=true
+package-lock.json linguist-generated=true

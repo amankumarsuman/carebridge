@@ -1,0 +1,45 @@
+# TEST DEPLOYMENT ONLY (free tier). Runs the API in development mode with fictional demo data.
+# Never put real patient data here: no malware scanning, uploads are lost on restart, demo accounts share a password.
+services:
+  - type: web
+    name: carebridge-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm run start:test -w @carebridge/api
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: development # keeps dev dependencies installed and allows demo seeding
+      - key: API_PORT
+        value: 10000
+      - key: DATABASE_URL # Neon connection string ending in ?sslmode=require
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: DEMO_SEED_PASSWORD # 12+ characters; every non-admin demo account uses it
+        sync: false
+      # No platform-wide (super admin) account exists on this public test site. To try the admin portal,
+      # set DEMO_SEED_ADMINS=true and give DEMO_ADMIN_PASSWORD (16+ characters, different from the one above).
+      - key: DEMO_SEED_ADMINS
+        value: false
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: AUTO_MIGRATE
+        value: true
+      - key: AUTO_SEED_DEMO
+        value: true
+      - key: TRUST_PROXY
+        value: true
+      - key: LOGIN_RATE_LIMIT_MAX
+        value: 30
+      - key: SMS_PROVIDER
+        value: console # one-time codes appear in the Render log
+      - key: MALWARE_SCANNER
+        value: none
+      - key: UPLOAD_DIR
+        value: /tmp/uploads
+      - key: SMS_OUTBOX_FILE
+        value: /tmp/sms-outbox.jsonl

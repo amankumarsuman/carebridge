@@ -13,3 +13,6 @@ test-results
 e2e/screenshots
 .DS_Store
 npm-debug.log*
+!.env.production.example
+*.log
+.vercel

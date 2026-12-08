@@ -1,0 +1,29 @@
+# Production web image: builds the five portals and serves them with Caddy (automatic HTTPS).
+# UNVERIFIED: written without Docker available. Build from the repository root:
+#   docker build -f docker/Dockerfile.web -t carebridge-web .
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps ./apps
+COPY packages ./packages
+COPY tsconfig.base.json ./
+RUN npm ci
+# Empty API URL = same origin: Caddy forwards /api/* to the API, so the refresh cookie stays first-party.
+# Demo data must never ship in a production bundle.
+ENV VITE_API_URL="" \
+    VITE_DEMO_DATA=false \
+    VITE_ENV_LABEL=""
+RUN npm run build -w @carebridge/patient-portal \
+ && npm run build -w @carebridge/physician-portal \
+ && npm run build -w @carebridge/laboratory-portal \
+ && npm run build -w @carebridge/pharmacy-portal \
+ && npm run build -w @carebridge/admin-portal
+
+FROM caddy:2-alpine
+COPY docker/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/apps/patient-portal/dist /srv/patient
+COPY --from=build /app/apps/physician-portal/dist /srv/physician
+COPY --from=build /app/apps/laboratory-portal/dist /srv/laboratory
+COPY --from=build /app/apps/pharmacy-portal/dist /srv/pharmacy
+COPY --from=build /app/apps/admin-portal/dist /srv/admin
+EXPOSE 80 443

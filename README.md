@@ -51,7 +51,7 @@ npm run docker:up
 
 All share the password printed by `npm run setup` (also `DEMO_SEED_PASSWORD` in `.env`). Emails end in `@demo.carebridge.test`:
 
-`patient@`, `physician@` (two clinics, to try organization switching), `clinic.admin@` (physician portal), `lab@`, `pharmacy@`, `admin@` (super admin).
+`patient@`, `physician@` (two clinics, to try organization switching), `clinic.admin@` (physician portal), `lab@`, `pharmacy@`, `admin@` and `admin2@` (two super admins: merges need both), `reception@` (restricted front desk), `northgate.admin@` (second clinic).
 
 ## Commands
 
@@ -65,6 +65,8 @@ All share the password printed by `npm run setup` (also `DEMO_SEED_PASSWORD` in 
 | `npm run db:migrate`         | Apply migrations (`AUTO_MIGRATE=true` does this on API start in dev)                                                                                           |
 | `npm run db:seed:demo`       | Seed fictional organizations and users (refuses in production)                                                                                                 |
 | `npm run build`              | Production builds of the API and all portals                                                                                                                   |
+| `npm run admin:create`       | Create the first super admin on a real database (`ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` of 14+ characters in the environment)                           |
+| `npm run smoke`              | Start the built API on a temporary database; check migrations and self-registration                                                                            |
 
 ## How the pieces fit
 
@@ -76,7 +78,7 @@ All share the password printed by `npm run setup` (also `DEMO_SEED_PASSWORD` in 
 
 **Demo vs production data.** The dashboards read from a `DashboardDataSource`. With `VITE_DEMO_DATA=true` the demo source is loaded and a banner marks the screen; otherwise the dashboard shows an empty state. Build with `VITE_DEMO_DATA=false` and the demo package is not in the bundle (verified: no demo strings in the portal or API output). API config refuses `AUTO_SEED_DEMO`, PGlite and placeholder secrets when `NODE_ENV=production`.
 
-**Localization.** Add a locale in `packages/contracts/src/portals.ts` (`LOCALES`) and a catalog in `packages/i18n/src/locales`. The compiler lists missing keys. Layout uses logical CSS properties, so RTL needs no overrides.
+**Localization.** English, Spanish and Arabic are complete. Hindi, Bengali, Telugu, Marathi, Tamil, Gujarati, Kannada, Malayalam, Punjabi, Odia, Assamese, Urdu (right-to-left) and Maithili cover the sign-in, navigation, common buttons and status words (`packages/i18n/src/locales/indic.ts`) and fall back to English for the rest. These are machine-assisted drafts that need review by native speakers, and consent and legal text is deliberately not translated. A patient's preferred language can be any of the 22 scheduled languages; screens for Bodo, Dogri, Kashmiri, Konkani, Manipuri, Nepali, Sanskrit, Santali and Sindhi are not provided yet. To add a locale: `LOCALES` in `packages/contracts/src/portals.ts`, a catalog in `packages/i18n/src/locales`, and an entry in `LOCALE_META`. Layout uses logical CSS properties, so RTL needs no overrides.
 
 **Errors and logging.** Every error uses one envelope: `{ error: { code, message, requestId, details? } }`. Validation details name the failing fields, never the submitted values. Logs are structured (pino), carry the request id, and redact authorization headers, cookies, passwords and tokens.
 
@@ -86,9 +88,35 @@ Design, permission matrix, workflows, risks and the open decisions are in [`docs
 
 - **Screens** live in `packages/patient-ui` and are mounted by the physician (clinic staff), patient and admin portals.
 - **Local one-time codes:** with `SMS_PROVIDER=console` the API prints codes to its log and appends them to `apps/api/.data/sms-outbox.jsonl`. Production refuses this setting.
-- **Demo patients** (Maya Okafor, Jonas Weber, and others) are fictional, seeded only when `AUTO_SEED_DEMO=true`, and created through the real registration code. If you pulled this module onto an older dev database, delete `apps/api/.data` once: patients now belong to the platform organization.
+- **Demo patients** (Maya Okafor, Jonas Weber, and others) are fictional, seeded only when `AUTO_SEED_DEMO=true`, and created through the real registration code.
 - **Extra accounts:** `reception@` (front desk) and `northgate.admin@` (a second clinic, for linking and isolation).
 - **`npm run smoke`** starts the built API on a temporary database and checks migrations and self-registration.
+
+### Revision 2 (security decisions)
+
+Details: [`docs/patient-management/`](docs/patient-management/) (SPEC, RBAC, API, MIGRATION_PLAN, TEST_PLAN, PRODUCTION_READINESS), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/legal/DATA_GOVERNANCE.md`](docs/legal/DATA_GOVERNANCE.md).
+
+- Patient accounts belong to the platform organization. One permanent Patient ID, plus one MRN per clinic.
+- Clinical access needs a care relationship and authorization. An appointment alone grants nothing. Receptionists see demographics only.
+- Emergency (break-glass) access lasts 1 hour, is read-only and alerts administrators. More time needs the user's password.
+- Merging patients needs a second administrator. Every merge stores a snapshot and can be reversed with another two-person approval.
+- Adults are added to a family only by invitation and acceptance, and can revoke at any time. Children stay a separate guardian workflow.
+- Mobile-code (OTP) sign-in is built but off (`OTP_LOGIN_ENABLED=false`). Production needs `SMS_PROVIDER=webhook` pointing at a real gateway.
+- Uploads are scanned with ClamAV when `MALWARE_SCANNER=clamav` (required in production). Document edits and removals are protected against lost updates.
+- Migrations only add. Existing databases migrate forward in place; nothing is reset.
+
+### Production (not yet verified)
+
+`docker-compose.prod.yml`, `docker/Dockerfile.api`, `docker/Dockerfile.web` and `docker/Caddyfile` run PostgreSQL, ClamAV, migrations, the API and Caddy (automatic HTTPS, one host name per portal). Copy `.env.production.example` to `.env.production`. These files were written without Docker available and have never been built. See `docs/patient-management/PRODUCTION_READINESS.md` for what still blocks real patient data.
+
+### Free test deployment (Vercel + Render + Neon): test only
+
+`render.yaml` and `apps/*/vercel.json` describe a throwaway test site, not a healthcare production environment. It runs the API in development mode with fictional data, no malware scanning, and uploads that disappear on restart. Do not enter real patient information.
+
+- Every portal build sets `VITE_ENV_LABEL=TEST`, which pins a red "TEST ENVIRONMENT" strip to the top of every page. The strip is rendered by one shared component, and any non-empty value shows it (a typo cannot hide it). A test checks that all five `vercel.json` files stay identical.
+- No super-admin account exists there by default (`DEMO_SEED_ADMINS=false`). To try the admin portal, set `DEMO_SEED_ADMINS=true` and a separate `DEMO_ADMIN_PASSWORD` of 16 or more characters.
+- Each portal sends a Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS and a restrictive Permissions-Policy.
+- Replace `REPLACE-WITH-YOUR-API-HOST` in each `vercel.json` with your API host before deploying.
 
 ## Known limits
 
